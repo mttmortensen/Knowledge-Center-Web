@@ -9,6 +9,7 @@
 	import SeasonStrip from '$lib/components/seasons/SeasonStrip.svelte';
 	import NoSeasonCard from '$lib/components/seasons/NoSeasonCard.svelte';
 	import { currentSeason } from '$lib/stores/season.svelte';
+	import { formatSeconds, humanDuration } from '$lib/tracking/format';
 
 	let stats = $state<Stats | null>(null);
 	let loading = $state(true);
@@ -54,6 +55,7 @@
 	let mostActionsInOneDay = $derived(
 		Math.max(0, ...(stats?.ActionsByDay ?? []).map((d) => d.Count))
 	);
+	let mostTicksInOneDay = $derived(Math.max(0, ...(stats?.TicksByDay ?? []).map((d) => d.Count)));
 </script>
 
 <div class="dashboard">
@@ -82,6 +84,16 @@
 			<a class="card card-link stat-card" href="/domains?archived=1">
 				<span class="stat-label muted">Archived Domains</span>
 				<span class="stat-value stat-number">{stats.Domains.Archived}</span>
+			</a>
+			<a class="card card-link stat-card" href="/tracking">
+				<span class="stat-label muted">Tracked</span>
+				<span class="stat-value">{formatSeconds(stats.Ticks?.TotalSeconds ?? 0)}</span>
+				<span class="muted"
+					>{stats.Ticks?.Total ?? 0}
+					{(stats.Ticks?.Total ?? 0) === 1 ? 'Tick' : 'Ticks'} · {humanDuration(
+						stats.Ticks?.TotalSeconds ?? 0
+					)}</span
+				>
 			</a>
 			<a
 				class="card card-link stat-card"
@@ -126,6 +138,22 @@
 						plural="completed actions"
 						variant="action"
 					/>
+				</div>
+
+				<div class="card heatmap-card">
+					<div class="row-between">
+						<h2>Tracking</h2>
+						<a href="/tracking">Start a Tick</a>
+					</div>
+					<StreakStat
+						currentStreak={stats.TickStreak?.CurrentStreak ?? 0}
+						longestStreak={stats.TickStreak?.LongestStreak ?? 0}
+						lastEntryDate={stats.TickStreak?.LastEntryDate ?? null}
+						label="Tick"
+						mostInOneDay={mostTicksInOneDay}
+						mostInOneDayLabel="most Ticks in one day"
+					/>
+					<ContributionCalendar data={stats.TicksByDay ?? []} singular="Tick" plural="Ticks" variant="tick" />
 				</div>
 			</div>
 

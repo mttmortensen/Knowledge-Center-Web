@@ -7,6 +7,11 @@
 	import { actionsApi } from '$lib/api/actions';
 	import { learnApi } from '$lib/api/learn';
 	import { domainsApi } from '$lib/api/domains';
+	import { ticksApi } from '$lib/api/ticks';
+	import { timer } from '$lib/stores/timer.svelte';
+	import { formatSeconds, humanDuration } from '$lib/tracking/format';
+	import TickTimer from '$lib/components/tracking/TickTimer.svelte';
+	import TickTable from '$lib/components/tracking/TickTable.svelte';
 	import LogTable, { defaultLogSort, sortLogs } from '$lib/components/LogTable.svelte';
 	import ActionTable, { openFirstActionSort, sortActions } from '$lib/components/ActionTable.svelte';
 	import MetaPanel, { type MetaRow } from '$lib/components/MetaPanel.svelte';
@@ -17,7 +22,8 @@
 		KnowledgeNodeWithLogs,
 		LogEntry,
 		ActionItem,
-		LearnSession
+		LearnSession,
+		Tick
 	} from '$lib/types/api';
 	import { auth } from '$lib/stores/auth.svelte';
 	import { DemoForbiddenError } from '$lib/api/client';
@@ -29,12 +35,18 @@
 	let logs = $state<LogEntry[]>([]);
 	let actions = $state<ActionItem[]>([]);
 	let learnSessions = $state<LearnSession[]>([]);
+	let ticks = $state<Tick[]>([]);
+	const trackedSeconds = $derived(ticks.reduce((sum, t) => sum + t.ActualSeconds, 0));
 	let loading = $state(true);
 	let error = $state('');
 
 	let logsExpanded = $state(true);
 	let actionsExpanded = $state(true);
 	let learnExpanded = $state(true);
+	let trackingExpanded = $state(true);
+	// The timer form stays tucked away until asked for, unless this node's timer is running.
+	let showTimer = $state(false);
+	const timerRunningHere = $derived(timer.current?.nodeId === nodeId);
 
 	const PAGE_SIZE = 6;
 	let logsPage = $state(1);
@@ -116,6 +128,10 @@
 			},
 			{ label: 'Last updated', value: new Date(node.LastUpdated).toLocaleString() },
 			{ label: 'Learn', value: learnSummary(learnSessions) },
+			{
+				label: 'Ticks',
+				value: `${ticks.length} · ${formatSeconds(trackedSeconds)}${trackedSeconds >= 60 ? ` (${humanDuration(trackedSeconds)})` : ''}`
+			},
 			{ label: 'Node ID', value: `#${node.Id}` }
 		];
 	});
@@ -176,6 +192,20 @@
 	}
 
 	onMount(load);
+
+	// Ticks load on their own, and again whenever one is saved or deleted.
+	async function loadTicks(id: number) {
+		try {
+			ticks = await ticksApi.getAll(id);
+		} catch {
+			ticks = [];
+		}
+	}
+
+	$effect(() => {
+		timer.version;
+		loadTicks(nodeId);
+	});
 
 	async function saveEdit(event: SubmitEvent) {
 		event.preventDefault();
@@ -447,6 +477,45 @@
 			{/if}
 		</section>
 
+		<section class="table-section">
+			<div class="row-between">
+				<button
+					type="button"
+					class="section-toggle"
+					onclick={() => (trackingExpanded = !trackingExpanded)}
+					aria-expanded={trackingExpanded}
+				>
+					<span class="chevron" class:collapsed={!trackingExpanded}>▾</span>
+					<h2>Tracking</h2>
+				</button>
+				{#if !showTimer && !timerRunningHere}
+					<button
+						class="primary"
+						onclick={() => {
+							showTimer = true;
+							trackingExpanded = true;
+						}}>Start a Tick</button
+					>
+				{/if}
+			</div>
+
+			{#if trackingExpanded}
+				{#if showTimer || timerRunningHere}
+					<div class="card timer-card">
+						<TickTimer node={{ Id: node.Id, Title: node.Title }} />
+						{#if !timer.current}
+							<button class="link" onclick={() => (showTimer = false)}>Close</button>
+						{/if}
+					</div>
+				{/if}
+				{#if ticks.length === 0}
+					<div class="empty-state">No Ticks yet.</div>
+				{:else}
+					<TickTable {ticks} pageSize={PAGE_SIZE} />
+				{/if}
+			{/if}
+		</section>
+
 		<PromoteNodeDialog
 			bind:this={promoteDialog}
 			{nodeId}
@@ -496,6 +565,21 @@
 	}
 	.learn-session .muted {
 		margin-top: 0.3rem;
+	}
+	.timer-card {
+		margin-top: 1rem;
+	}
+	.timer-card .link {
+		background: none;
+		border: 0;
+		padding: 0;
+		margin-top: 0.5rem;
+		color: var(--text-muted);
+		font-size: 0.85rem;
+	}
+	.row-between + .empty-state,
+	.row-between + :global(.table-wrap) {
+		margin-top: 1rem;
 	}
 	.tag-pill.warn {
 		color: var(--warning);

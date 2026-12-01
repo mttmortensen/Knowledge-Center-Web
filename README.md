@@ -34,6 +34,19 @@ Entry syntax:
 - `@answers(12) ...` — follow-up to entry 12 (ids show in the margin on hover)
 - paste or drop an image to upload it; the caption goes in `![caption](url)`
 
+## Tracking
+
+`/tracking` runs countdown timers against a Knowledge Node, counted in seconds (a
+5 minute timer is 300s). Each recorded timer is a **Tick**: one that runs to zero is
+Completed, one stopped early keeps the seconds it ran. Start from the presets (5-60
+minutes in steps of 5), a custom length, or the Tracking section on a node's page.
+
+One timer runs at a time. It lives in `src/lib/stores/timer.svelte.ts`, is kept in
+`localStorage` so it survives reloads and navigation, shows in the nav and tab title,
+and saves itself from whatever page is open when it hits zero. Ticks appear in the
+node tables' Tracking column, the node's details, the dashboard and season stats
+(shown there, but not added to Score or Focus share).
+
 ## Building
 
 Builds a static SPA (adapter-static, `fallback: index.html`) to `build/` — no Node

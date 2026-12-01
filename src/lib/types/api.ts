@@ -187,6 +187,40 @@ export interface Stats {
 	CtpByDay: CtpDayCount[];
 	ActionsByDay: CtpDayCount[];
 	TopTags: TagCount[];
+	/** Tracking. Optional until every API it talks to has shipped Ticks. */
+	Ticks?: TickStats;
+	TickStreak?: LogStreak;
+	TicksByDay?: CtpDayCount[];
+}
+
+// === Tracking ===
+// A Tick is one countdown timer run against a Knowledge Node. Completed means
+// it ran to zero; otherwise it was stopped early after ActualSeconds.
+
+export interface Tick {
+	TickId: number;
+	NodeId: number;
+	NodeTitle: string;
+	DomainId: number;
+	DomainName: string;
+	PlannedSeconds: number;
+	ActualSeconds: number;
+	Completed: boolean;
+	Note: string | null;
+	EndedAt: string;
+}
+
+export interface TickCreateInput {
+	NodeId: number;
+	PlannedSeconds: number;
+	ActualSeconds: number;
+	Note?: string;
+}
+
+export interface TickStats {
+	Total: number;
+	Completed: number;
+	TotalSeconds: number;
 }
 
 // === Learn ===
@@ -299,6 +333,9 @@ export interface SeasonActivityTotals {
 	ActionsCompleted: number;
 	LearnSessions: number;
 	LearnEntries: number;
+	/** Missing from seasons that ended before Tracking existed. */
+	Ticks?: number;
+	TrackedSeconds?: number;
 }
 
 export interface SeasonDomainStats {
@@ -309,6 +346,9 @@ export interface SeasonDomainStats {
 	ActionsCreated: number;
 	ActionsCompleted: number;
 	LearnEntries: number;
+	/** Tracking: shown, not scored. Missing from seasons that ended before it existed. */
+	Ticks?: number;
+	TrackedSeconds?: number;
 	/** Logs + completed actions + Learn entries. */
 	Score: number;
 }

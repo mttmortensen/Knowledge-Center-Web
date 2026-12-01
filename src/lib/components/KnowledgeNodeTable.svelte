@@ -2,6 +2,7 @@
 	import type { KnowledgeNodeInline } from '$lib/types/api';
 	import { sortRows, type SortColumn, type SortState, type SortValue } from '$lib/utils/tableSort';
 	import { displayStatus } from '$lib/utils/tableFilter';
+	import { formatSeconds, humanDuration } from '$lib/tracking/format';
 
 	export const nodeSortColumns: SortColumn[] = [
 		{ key: 'title', label: 'Title' },
@@ -9,6 +10,7 @@
 		{ key: 'logs', label: 'Logs', dir: 'desc' },
 		{ key: 'actions', label: 'Actions', dir: 'desc' },
 		{ key: 'learn', label: 'Learn', dir: 'desc' },
+		{ key: 'tracking', label: 'Tracking', dir: 'desc' },
 		{ key: 'confidence', label: 'Confidence', dir: 'desc' },
 		{ key: 'status', label: 'Status' },
 		{ key: 'updated', label: 'Updated', dir: 'desc' }
@@ -20,7 +22,10 @@
 		logs: Map<number, number>;
 		actions: Map<number, number>;
 		learn: Map<number, number>;
+		ticks: Map<number, { count: number; seconds: number }>;
 	};
+
+	export type TickTotals = Map<number, { count: number; seconds: number }>;
 
 	function nodeSortValue(node: KnowledgeNodeInline, key: string, counts: Counts): SortValue {
 		switch (key) {
@@ -34,6 +39,8 @@
 				return counts.actions.get(node.Id) ?? 0;
 			case 'learn':
 				return counts.learn.get(node.Id) ?? 0;
+			case 'tracking':
+				return counts.ticks.get(node.Id)?.seconds ?? 0;
 			case 'confidence':
 				return node.ConfidenceLevel;
 			case 'status':
@@ -55,6 +62,7 @@
 		logCounts,
 		actionCounts,
 		learnCounts,
+		tickTotals = new Map(),
 		sort = $bindable(defaultNodeSort)
 	}: {
 		nodes: KnowledgeNodeInline[];
@@ -62,12 +70,19 @@
 		actionCounts: Map<number, number>;
 		/** Learn sessions linked to each node. */
 		learnCounts: Map<number, number>;
+		/** Ticks and tracked seconds per node. */
+		tickTotals?: TickTotals;
 		sort?: SortState;
 	} = $props();
 
 	const rows = $derived(
 		sortRows(nodes, sort, (node, key) =>
-			nodeSortValue(node, key, { logs: logCounts, actions: actionCounts, learn: learnCounts })
+			nodeSortValue(node, key, {
+				logs: logCounts,
+				actions: actionCounts,
+				learn: learnCounts,
+				ticks: tickTotals
+			})
 		)
 	);
 </script>
@@ -96,6 +111,9 @@
 				<th class="col-count" aria-sort={ariaSort(sort, 'learn')}>
 					<SortHeader label="Learn" sortKey="learn" dir="desc" align="right" bind:sort />
 				</th>
+				<th class="col-count" aria-sort={ariaSort(sort, 'tracking')}>
+					<SortHeader label="Tracking" sortKey="tracking" dir="desc" align="right" bind:sort />
+				</th>
 				<th class="col-confidence" aria-sort={ariaSort(sort, 'confidence')}>
 					<SortHeader label="Confidence" sortKey="confidence" dir="desc" bind:sort />
 				</th>
@@ -117,6 +135,18 @@
 					<td class="col-count muted" data-label="Logs">{logCounts.get(node.Id) ?? 0}</td>
 					<td class="col-count muted" data-label="Actions">{actionCounts.get(node.Id) ?? 0}</td>
 					<td class="col-count muted" data-label="Learn">{learnCounts.get(node.Id) ?? 0}</td>
+					<td
+						class="col-count muted"
+						data-label="Tracking"
+						title={tickTotals.get(node.Id)
+							? `${tickTotals.get(node.Id)!.count} Ticks · ${humanDuration(tickTotals.get(node.Id)!.seconds)}`
+							: 'No Ticks yet'}
+					>
+						{#if tickTotals.get(node.Id)}
+							{formatSeconds(tickTotals.get(node.Id)!.seconds)}
+							<small>· {tickTotals.get(node.Id)!.count}</small>
+						{:else}0{/if}
+					</td>
 					<td class="col-confidence muted" data-label="Confidence">{node.ConfidenceLevel}/5</td>
 					<td class="col-status" data-label="Status"
 						><span class="tag-pill" class:archived={node.IsArchived}

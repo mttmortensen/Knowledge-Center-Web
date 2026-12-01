@@ -7,10 +7,12 @@
 	import { logEntriesApi } from '$lib/api/logEntries';
 	import { actionsApi } from '$lib/api/actions';
 	import { learnApi } from '$lib/api/learn';
+	import { ticksApi } from '$lib/api/ticks';
+	import { tickTotalsByNode } from '$lib/tracking/format';
 	import type { DomainWithKNs, LearnSession } from '$lib/types/api';
 	import { auth } from '$lib/stores/auth.svelte';
 	import { DemoForbiddenError } from '$lib/api/client';
-	import KnowledgeNodeTable from '$lib/components/KnowledgeNodeTable.svelte';
+	import KnowledgeNodeTable, { type TickTotals } from '$lib/components/KnowledgeNodeTable.svelte';
 	import MetaPanel, { type MetaRow } from '$lib/components/MetaPanel.svelte';
 	import RolePill from '$lib/components/seasons/RolePill.svelte';
 	import { currentSeason } from '$lib/stores/season.svelte';
@@ -21,6 +23,7 @@
 	let logCounts = $state<Map<number, number>>(new Map());
 	let actionCounts = $state<Map<number, number>>(new Map());
 	let learnCounts = $state<Map<number, number>>(new Map());
+	let tickTotals = $state<TickTotals>(new Map());
 	let logTotal = $state(0);
 	let domainLearnSessions = $state<LearnSession[]>([]);
 	let openActionTotal = $state(0);
@@ -84,13 +87,14 @@
 		loading = true;
 		error = '';
 		try {
-			const [domainResult, logs, openActions, completedActions, learnSessions] = await Promise.all([
+			const [domainResult, logs, openActions, completedActions, learnSessions, ticks] = await Promise.all([
 				domainsApi.getById(domainId),
 				logEntriesApi.getAll(),
 				actionsApi.getAllOpen(),
 				actionsApi.getAllCompleted(),
 				// A Learn failure shouldn't blank the table; the column just reads 0.
-				learnApi.getSessions().catch(() => [])
+				learnApi.getSessions().catch(() => []),
+				ticksApi.getAll().catch(() => [])
 			]);
 			domain = domainResult;
 			// Demo mode's GET-by-id returns a bare Domain (no KnowledgeNodes array),
@@ -108,6 +112,7 @@
 				learnSessions.filter((s) => s.NodeId !== null),
 				(s) => s.NodeId as number
 			);
+			tickTotals = tickTotalsByNode(ticks);
 
 			const nodeIds = new Set(domain.KnowledgeNodes.map((node) => node.Id));
 			logTotal = logs.filter((log) => nodeIds.has(log.NodeId)).length;
@@ -366,7 +371,13 @@
 		{#if domain.KnowledgeNodes.length === 0}
 			<div class="empty-state">No knowledge nodes in this domain.</div>
 		{:else}
-			<KnowledgeNodeTable nodes={domain.KnowledgeNodes} {logCounts} {actionCounts} {learnCounts} />
+			<KnowledgeNodeTable
+				nodes={domain.KnowledgeNodes}
+				{logCounts}
+				{actionCounts}
+				{learnCounts}
+				{tickTotals}
+			/>
 		{/if}
 	{/if}
 </div>

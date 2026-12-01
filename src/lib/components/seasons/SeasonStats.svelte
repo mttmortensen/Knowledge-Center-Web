@@ -5,6 +5,7 @@
 	import Pagination from '$lib/components/Pagination.svelte';
 	import SortHeader from '$lib/components/SortHeader.svelte';
 	import RolePill from './RolePill.svelte';
+	import { formatSeconds, humanDuration } from '$lib/tracking/format';
 
 	// A season's activity: totals, where the work went by role, and every node
 	// worked on. Shared by the active season page and ended reports.
@@ -41,7 +42,8 @@
 			d.Logs && `${d.Logs} ${d.Logs === 1 ? 'log' : 'logs'}`,
 			d.ActionsCompleted && `${d.ActionsCompleted} done`,
 			d.LearnEntries && `${d.LearnEntries} learn`,
-			d.ActionsCreated && `${d.ActionsCreated} created`
+			d.ActionsCreated && `${d.ActionsCreated} created`,
+			d.Ticks && `${d.Ticks} ${d.Ticks === 1 ? 'Tick' : 'Ticks'}`
 		].filter(Boolean);
 		return parts.length ? parts.join(' · ') : 'No activity';
 	}
@@ -73,6 +75,15 @@
 			{stats.Totals.LearnSessions === 1 ? 'session' : 'sessions'}</span
 		>
 	</div>
+	<a class="kpi tracking" href="/tracking">
+		<span class="kpi-value">{formatSeconds(stats.Totals.TrackedSeconds ?? 0)}</span>
+		<span class="muted"
+			>Tracking · {stats.Totals.Ticks ?? 0}
+			{(stats.Totals.Ticks ?? 0) === 1 ? 'Tick' : 'Ticks'}{(stats.Totals.TrackedSeconds ?? 0) > 0
+				? ` · ${humanDuration(stats.Totals.TrackedSeconds ?? 0)}`
+				: ''}</span
+		>
+	</a>
 </div>
 
 {#if drift}
@@ -115,7 +126,11 @@
 					<div class="bar-track">
 						{#if d.Score === 0}
 							<span class="zero"
-								>{d.Role === 'Focus' ? `Nothing yet in ${daysElapsed} days` : 'No activity'}</span
+								>{d.Ticks
+									? 'Only Ticks so far, nothing scored'
+									: d.Role === 'Focus'
+										? `Nothing yet in ${daysElapsed} days`
+										: 'No activity'}</span
 							>
 						{:else}
 							<span class="seg logs" style:width="{seg.logs}%"></span>
@@ -137,7 +152,7 @@
 	<div class="card stack">
 		<h3>Knowledge Nodes</h3>
 		{#if stats.TopKnowledgeNodes.length === 0}
-			<p class="muted">No scored work yet.</p>
+			<p class="muted">No scored work or Ticks yet.</p>
 		{:else}
 			<div class="scroll-x">
 				<table class="nodes">
@@ -158,6 +173,9 @@
 							<th aria-sort={ariaSort(nodeSort, 'learn')}>
 								<SortHeader label="Learn" sortKey="learn" dir="desc" align="right" bind:sort={nodeSort} />
 							</th>
+							<th aria-sort={ariaSort(nodeSort, 'ticks')}>
+								<SortHeader label="Tracking" sortKey="ticks" dir="desc" align="right" bind:sort={nodeSort} />
+							</th>
 							<th aria-sort={ariaSort(nodeSort, 'score')}>
 								<SortHeader label="Score" sortKey="score" dir="desc" align="right" bind:sort={nodeSort} />
 							</th>
@@ -171,6 +189,9 @@
 								<td class="n">{n.Logs}</td>
 								<td class="n">{n.ActionsCompleted}</td>
 								<td class="n">{n.LearnEntries}</td>
+								<td class="n" title={n.Ticks ? `${n.Ticks} Ticks · ${humanDuration(n.TrackedSeconds ?? 0)}` : undefined}
+									>{formatSeconds(n.TrackedSeconds ?? 0)}</td
+								>
 								<td class="n"><b>{n.Score}</b></td>
 							</tr>
 						{/each}
@@ -207,13 +228,19 @@
 	}
 	.kpis {
 		display: grid;
-		grid-template-columns: repeat(5, minmax(0, 1fr));
+		grid-template-columns: repeat(6, minmax(0, 1fr));
 		gap: 0.75rem;
 	}
 	.kpi {
 		display: flex;
 		flex-direction: column;
 		gap: 0.1rem;
+	}
+	a.kpi {
+		color: inherit;
+	}
+	a.kpi:hover {
+		text-decoration: none;
 	}
 	.kpi-value {
 		font-size: 1.5rem;
