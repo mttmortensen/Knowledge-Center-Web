@@ -3,6 +3,7 @@
 	import { page } from '$app/state';
 	import { auth } from '$lib/stores/auth.svelte';
 	import { logout } from '$lib/api/auth';
+	import { timer } from '$lib/stores/timer.svelte';
 
 	let menuOpen = $state(false);
 
@@ -44,12 +45,25 @@
 				<a href="/nodes" onclick={closeMenu}>Knowledge Nodes</a>
 				<a href="/logs" onclick={closeMenu}>Logs</a>
 				<a href="/learn" onclick={closeMenu}>Learn</a>
+				<a href="/tracking" onclick={closeMenu}>Tracking</a>
 				<a href="/actions" onclick={closeMenu}>Actions</a>
 				<a href="/tags" onclick={closeMenu}>Tags</a>
 			</div>
 			<div class="nav-actions">
 				{#if auth.isDemo}
 					<span class="tag-pill">demo mode</span>
+				{/if}
+				{#if timer.current}
+					<a
+						href="/tracking"
+						class="timer-chip"
+						class:paused={timer.paused}
+						class:failed={!!timer.error}
+						onclick={closeMenu}
+						title="{timer.current.nodeTitle}{timer.paused ? ' (paused)' : ''}"
+					>
+						{timer.error ? 'Tick not saved' : `${timer.remaining.toLocaleString('en-US')}s`}
+					</a>
 				{/if}
 				<a href="/logs/new" onclick={closeMenu}><button class="primary">Add log</button></a>
 				<a href="/actions/new" onclick={closeMenu}><button class="primary">Add action</button></a>
@@ -132,6 +146,23 @@
 	nav a:hover {
 		color: var(--text);
 		text-decoration: none;
+	}
+	nav a.timer-chip {
+		color: var(--accent);
+		border: 1px solid var(--accent);
+		border-radius: 999px;
+		padding: 0.25rem 0.7rem;
+		font-weight: 600;
+		font-variant-numeric: tabular-nums;
+		text-align: center;
+	}
+	nav a.timer-chip.paused {
+		color: var(--text-muted);
+		border-color: var(--border);
+	}
+	nav a.timer-chip.failed {
+		color: var(--danger);
+		border-color: var(--danger);
 	}
 
 	@media (max-width: 860px) {

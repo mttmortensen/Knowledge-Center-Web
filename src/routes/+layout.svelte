@@ -5,6 +5,7 @@
 	import { goto } from '$app/navigation';
 	import { auth } from '$lib/stores/auth.svelte';
 	import Nav from '$lib/components/Nav.svelte';
+	import { timer } from '$lib/stores/timer.svelte';
 
 	let { children } = $props();
 
@@ -19,7 +20,7 @@
 
 <svelte:head>
 	<link rel="icon" href={favicon} />
-	<title>KC</title>
+	<title>{timer.current ? `${timer.remaining}s${timer.paused ? ' (paused)' : ''} · KC` : 'KC'}</title>
 </svelte:head>
 
 {#if !isLoginPage && auth.isAuthenticated}

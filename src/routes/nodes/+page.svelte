@@ -5,8 +5,10 @@
 	import { logEntriesApi } from '$lib/api/logEntries';
 	import { actionsApi } from '$lib/api/actions';
 	import { learnApi } from '$lib/api/learn';
+	import { ticksApi } from '$lib/api/ticks';
+	import { tickTotalsByNode } from '$lib/tracking/format';
 	import type { Domain, KnowledgeNode } from '$lib/types/api';
-	import KnowledgeNodeTable from '$lib/components/KnowledgeNodeTable.svelte';
+	import KnowledgeNodeTable, { type TickTotals } from '$lib/components/KnowledgeNodeTable.svelte';
 	import FilterBar from '$lib/components/FilterBar.svelte';
 	import {
 		ANY,
@@ -29,6 +31,7 @@
 	let logCounts = $state<Map<number, number>>(new Map());
 	let actionCounts = $state<Map<number, number>>(new Map());
 	let learnCounts = $state<Map<number, number>>(new Map());
+	let tickTotals = $state<TickTotals>(new Map());
 	let loading = $state(true);
 	let error = $state('');
 
@@ -101,7 +104,7 @@
 		loading = true;
 		error = '';
 		try {
-			const [domainsResult, nodesResult, logs, openActions, completedActions, learnSessions] = await Promise.all([
+			const [domainsResult, nodesResult, logs, openActions, completedActions, learnSessions, ticks] = await Promise.all([
 				// Archived nodes can sit in active or archived domains, so group by all of them.
 				domainsApi.getAll(true),
 				knowledgeNodesApi.getAll(true),
@@ -109,7 +112,8 @@
 				actionsApi.getAllOpen(),
 				actionsApi.getAllCompleted(),
 				// A Learn failure shouldn't blank the table; the column just reads 0.
-				learnApi.getSessions().catch(() => [])
+				learnApi.getSessions().catch(() => []),
+				ticksApi.getAll().catch(() => [])
 			]);
 			domains = domainsResult;
 			nodes = nodesResult;
@@ -119,6 +123,7 @@
 				learnSessions.filter((s) => s.NodeId !== null),
 				(s) => s.NodeId as number
 			);
+			tickTotals = tickTotalsByNode(ticks);
 		} catch (err) {
 			error = err instanceof Error ? err.message : 'Failed to load knowledge nodes.';
 		} finally {
@@ -274,7 +279,7 @@
 						<span class="group-count muted">{group.nodes.length}</span>
 					</div>
 					{#if !collapsed[group.domain.DomainId]}
-						<KnowledgeNodeTable nodes={group.nodes} {logCounts} {actionCounts} {learnCounts} />
+						<KnowledgeNodeTable nodes={group.nodes} {logCounts} {actionCounts} {learnCounts} {tickTotals} />
 					{/if}
 				</section>
 			{/each}
