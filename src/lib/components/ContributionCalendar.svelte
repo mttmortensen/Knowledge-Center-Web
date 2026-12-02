@@ -10,7 +10,7 @@
 		data: CtpDayCount[];
 		singular?: string;
 		plural?: string;
-		variant?: 'log' | 'action' | 'tick';
+		variant?: 'log' | 'action';
 	} = $props();
 
 	const MAX_WEEKS = 105; // ~2 years, a sane ceiling for an unusually wide card
@@ -209,12 +209,6 @@
 		--heat-2: #6d28d9;
 		--heat-3: #8b5cf6;
 		--heat-4: #a78bfa;
-	}
-	.calendar-wrap.variant-tick {
-		--heat-1: #1e3a5f;
-		--heat-2: #2b5c99;
-		--heat-3: #4a86d4;
-		--heat-4: #6ea8fe;
 	}
 	.month-row {
 		display: grid;

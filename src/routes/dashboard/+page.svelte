@@ -5,6 +5,7 @@
 	import type { Stats, RecentAction } from '$lib/types/api';
 	import ContributionCalendar from '$lib/components/ContributionCalendar.svelte';
 	import StreakStat from '$lib/components/StreakStat.svelte';
+	import TickDotChart from '$lib/components/tracking/TickDotChart.svelte';
 	import ActionTable from '$lib/components/ActionTable.svelte';
 	import SeasonStrip from '$lib/components/seasons/SeasonStrip.svelte';
 	import NoSeasonCard from '$lib/components/seasons/NoSeasonCard.svelte';
@@ -184,7 +185,7 @@
 						mostInOneDay={mostTicksInOneDay}
 						mostInOneDayLabel="most Ticks in one day"
 					/>
-					<ContributionCalendar data={ticksByDay} singular="Tick" plural="Ticks" variant="tick" />
+					<TickDotChart checkIns={tickOffs} />
 				</div>
 			</div>
 

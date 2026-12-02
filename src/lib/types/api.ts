@@ -397,6 +397,8 @@ export interface SeasonActivityTotals {
 	ActionsCompleted: number;
 	LearnSessions: number;
 	LearnEntries: number;
+	/** Node-days ticked off. Missing from seasons that ended before Ticks were scored. */
+	Ticks?: number;
 }
 
 export interface SeasonDomainStats {
@@ -407,7 +409,9 @@ export interface SeasonDomainStats {
 	ActionsCreated: number;
 	ActionsCompleted: number;
 	LearnEntries: number;
-	/** Logs + completed actions + Learn entries. */
+	/** Days ticked off (Tracking). Missing from seasons that ended before Ticks were scored. */
+	Ticks?: number;
+	/** Logs + completed actions + Learn entries + Ticks. */
 	Score: number;
 }
 

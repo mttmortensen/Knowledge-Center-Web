@@ -17,7 +17,8 @@ export function barSegments(domain: SeasonDomainStats, maxScore: number) {
 	return {
 		logs: pct(domain.Logs),
 		done: pct(domain.ActionsCompleted),
-		learn: pct(domain.LearnEntries)
+		learn: pct(domain.LearnEntries),
+		ticks: pct(domain.Ticks ?? 0)
 	};
 }
 
@@ -45,6 +46,8 @@ export function nodeSortValue(node: SeasonNodeStats, key: string): SortValue {
 			return node.ActionsCompleted;
 		case 'learn':
 			return node.LearnEntries;
+		case 'ticks':
+			return node.Ticks ?? 0;
 		default:
 			return node.Score;
 	}

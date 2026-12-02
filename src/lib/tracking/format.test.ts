@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+	ticksByNode,
+	ticksPerDot,
 	customMinutes,
 	dayStreaks,
 	focusTotalsByNode,
@@ -53,5 +55,21 @@ describe('tracking format', () => {
 		expect(dayStreaks([...days, '2026-12-01'], '2026-12-01')).toEqual({ current: 4, longest: 4 });
 		expect(dayStreaks(['2026-11-25'], '2026-12-01')).toEqual({ current: 0, longest: 1 });
 		expect(dayStreaks([], '2026-12-01')).toEqual({ current: 0, longest: 0 });
+	});
+
+	it('counts Ticks per node in a window, most first', () => {
+		const c = (NodeId: number, Day: string) => ({ NodeId, NodeTitle: `N${NodeId}`, DomainName: 'D', Day });
+		const rows = ticksByNode([c(1, '2026-11-01'), c(2, '2026-11-20'), c(2, '2026-11-21'), c(3, '2026-11-25'), c(1, '2026-11-30')], '2026-11-15');
+		expect(rows.map((r) => [r.NodeId, r.Ticks])).toEqual([[2, 2], [1, 1], [3, 1]]);
+		expect(rows[1].LastDay).toBe('2026-11-30');
+		expect(ticksByNode([c(1, '2026-11-01')])).toHaveLength(1);
+	});
+
+	it('scales dots so the busiest node fits', () => {
+		expect(ticksPerDot(12, 30)).toBe(1);
+		expect(ticksPerDot(30, 30)).toBe(1);
+		expect(ticksPerDot(31, 30)).toBe(2);
+		expect(ticksPerDot(200, 20)).toBe(10);
+		expect(ticksPerDot(5, 0)).toBe(5);
 	});
 });

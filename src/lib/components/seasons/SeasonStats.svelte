@@ -46,6 +46,7 @@
 			d.Logs && `${d.Logs} ${d.Logs === 1 ? 'log' : 'logs'}`,
 			d.ActionsCompleted && `${d.ActionsCompleted} done`,
 			d.LearnEntries && `${d.LearnEntries} learn`,
+			d.Ticks && `${d.Ticks} ${d.Ticks === 1 ? 'Tick' : 'Ticks'}`,
 			d.ActionsCreated && `${d.ActionsCreated} created`
 		].filter(Boolean);
 		return parts.length ? parts.join(' · ') : 'No activity';
@@ -134,6 +135,7 @@
 							<span class="seg logs" style:width="{seg.logs}%"></span>
 							<span class="seg done" style:width="{seg.done}%"></span>
 							<span class="seg learn" style:width="{seg.learn}%"></span>
+							<span class="seg ticks" style:width="{seg.ticks}%"></span>
 						{/if}
 					</div>
 					<span class="bar-score">{d.Score}</span>
@@ -144,6 +146,7 @@
 			<span><i class="sw logs"></i>Logs</span>
 			<span><i class="sw done"></i>Actions done</span>
 			<span><i class="sw learn"></i>Learn entries</span>
+			<span><i class="sw ticks"></i>Ticks</span>
 		</div>
 	</div>
 
@@ -171,6 +174,9 @@
 							<th aria-sort={ariaSort(nodeSort, 'learn')}>
 								<SortHeader label="Learn" sortKey="learn" dir="desc" align="right" bind:sort={nodeSort} />
 							</th>
+							<th aria-sort={ariaSort(nodeSort, 'ticks')}>
+								<SortHeader label="Ticks" sortKey="ticks" dir="desc" align="right" bind:sort={nodeSort} />
+							</th>
 							<th aria-sort={ariaSort(nodeSort, 'score')}>
 								<SortHeader label="Score" sortKey="score" dir="desc" align="right" bind:sort={nodeSort} />
 							</th>
@@ -184,6 +190,7 @@
 								<td class="n">{n.Logs}</td>
 								<td class="n">{n.ActionsCompleted}</td>
 								<td class="n">{n.LearnEntries}</td>
+								<td class="n">{n.Ticks ?? 0}</td>
 								<td class="n"><b>{n.Score}</b></td>
 							</tr>
 						{/each}
@@ -391,6 +398,10 @@
 	.seg.learn,
 	.sw.learn {
 		background: var(--warning);
+	}
+	.seg.ticks,
+	.sw.ticks {
+		background: var(--tick);
 	}
 	.zero {
 		font-size: 0.75rem;

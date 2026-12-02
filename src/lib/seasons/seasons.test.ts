@@ -66,7 +66,7 @@ describe('stats', () => {
 	});
 
 	it('scales bar segments to the busiest domain', () => {
-		expect(barSegments(spring.ByDomain[1], 20)).toEqual({ logs: 65, done: 20, learn: 0 });
+		expect(barSegments(spring.ByDomain[1], 20)).toEqual({ logs: 65, done: 20, learn: 0, ticks: 0 });
 	});
 
 	it('finds Focus domains with no work', () => {

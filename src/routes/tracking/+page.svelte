@@ -5,6 +5,7 @@
 	import type { TrackingCheckIn, TrackingSession } from '$lib/types/api';
 	import TrackingTimer from '$lib/components/tracking/TrackingTimer.svelte';
 	import TimerHistory from '$lib/components/tracking/TimerHistory.svelte';
+	import TickDotChart from '$lib/components/tracking/TickDotChart.svelte';
 
 	let sessions = $state<TrackingSession[]>([]);
 	let checkIns = $state<TrackingCheckIn[]>([]);
@@ -15,7 +16,6 @@
 	const totalSeconds = $derived(sessions.reduce((sum, s) => sum + s.FocusedSeconds, 0));
 	const ranToZero = $derived(sessions.filter((s) => s.FocusedSeconds >= s.PlannedMinutes * 60).length);
 	const today = $derived(todayKey());
-	const tickedToday = $derived(checkIns.filter((c) => c.Day.slice(0, 10) === today));
 	const tickDays = $derived([...new Set(checkIns.map((c) => c.Day.slice(0, 10)))]);
 	const streak = $derived(dayStreaks(tickDays, today));
 
@@ -95,17 +95,15 @@
 			</div>
 		</div>
 
-		<section class="card today">
-			<h2>Ticked off today</h2>
-			{#if tickedToday.length === 0}
-				<p class="muted">Nothing yet. Tick a node off from its page, or when you save a timer.</p>
-			{:else}
-				<div class="chips">
-					{#each tickedToday as c (c.NodeId)}
-						<a class="tag-pill completed" href="/nodes/{c.NodeId}" title={c.Note ?? c.DomainName}>{c.NodeTitle}</a>
-					{/each}
-				</div>
-			{/if}
+		<section class="card">
+			<h2>Ticks by node</h2>
+			<TickDotChart {checkIns} ranges={[
+				{ label: '7 days', days: 7 },
+				{ label: '30 days', days: 30 },
+				{ label: '90 days', days: 90 },
+				{ label: 'Year', days: 365 },
+				{ label: 'All', days: null }
+			]} />
 		</section>
 
 		<section>
@@ -162,17 +160,6 @@
 		font-size: 0.9rem;
 		color: var(--text-muted);
 		font-weight: 400;
-	}
-	.today p {
-		margin: 0;
-	}
-	.chips {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 0.4rem;
-	}
-	.chips a:hover {
-		text-decoration: none;
 	}
 	button.small {
 		padding: 0.3rem 0.7rem;

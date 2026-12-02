@@ -74,3 +74,37 @@ export function dayStreaks(days: string[], today = todayKey()): { current: numbe
 	}
 	return { current, longest };
 }
+
+export interface NodeTicks {
+	NodeId: number;
+	NodeTitle: string;
+	DomainName: string;
+	Ticks: number;
+	/** The node's latest tick-off day, yyyy-MM-dd. */
+	LastDay: string;
+}
+
+/** Tick-offs per node on or after `from` (yyyy-MM-dd), most Ticks first. */
+export function ticksByNode(
+	checkIns: { NodeId: number; NodeTitle: string; DomainName: string; Day: string }[],
+	from?: string
+): NodeTicks[] {
+	const byNode = new Map<number, NodeTicks>();
+	for (const c of checkIns) {
+		const day = c.Day.slice(0, 10);
+		if (from && day < from) continue;
+		const row = byNode.get(c.NodeId) ?? { NodeId: c.NodeId, NodeTitle: c.NodeTitle, DomainName: c.DomainName, Ticks: 0, LastDay: day };
+		row.Ticks += 1;
+		if (day > row.LastDay) row.LastDay = day;
+		byNode.set(c.NodeId, row);
+	}
+	return [...byNode.values()].sort(
+		(a, b) => b.Ticks - a.Ticks || b.LastDay.localeCompare(a.LastDay) || a.NodeTitle.localeCompare(b.NodeTitle)
+	);
+}
+
+/** How many Ticks one dot stands for, so the busiest node's dots fit in `room` dots. */
+export function ticksPerDot(maxTicks: number, room: number): number {
+	const fit = Math.max(1, Math.floor(room));
+	return maxTicks <= fit ? 1 : Math.ceil(maxTicks / fit);
+}
