@@ -1,11 +1,17 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { tagsApi } from '$lib/api/tags';
-	import type { Tag } from '$lib/types/api';
+	import type { Tag, TagListItem } from '$lib/types/api';
 	import { auth } from '$lib/stores/auth.svelte';
 	import { DemoForbiddenError } from '$lib/api/client';
+	import SortHeader from '$lib/components/SortHeader.svelte';
+	import { ariaSort, sortRows, type SortState } from '$lib/utils/tableSort';
 
-	let tags = $state<Tag[]>([]);
+	let tags = $state<TagListItem[]>([]);
+	let sort = $state<SortState>({ key: 'name', dir: 'asc' });
+	const rows = $derived(
+		sortRows(tags, sort, (tag, key) => (key === 'used' ? tag.UsageCount : tag.Name))
+	);
 	let loading = $state(true);
 	let error = $state('');
 
@@ -99,28 +105,98 @@
 		<div class="empty-state">No tags yet.</div>
 	{:else}
 		<div class="card">
-			{#each tags as tag (tag.TagId)}
-				<div class="row-between" style="padding: 0.5rem 0; border-bottom: 1px solid var(--border);">
-					{#if editingId === tag.TagId}
-						<input type="text" bind:value={editingName} style="max-width: 220px;" />
-						<div class="row">
-							<button onclick={() => saveEdit(tag.TagId)}>Save</button>
-							<button onclick={() => (editingId = null)}>Cancel</button>
-						</div>
-					{:else}
-						<span class="tag-pill">{tag.Name}</span>
-						<div class="row">
-							<button onclick={() => startEdit(tag)} disabled={auth.isDemo}>Rename</button>
-							<button class="danger" onclick={() => deleteTag(tag.TagId)} disabled={auth.isDemo}
-								>Delete</button
-							>
-						</div>
-					{/if}
-				</div>
-			{/each}
+			<table class="tag-table">
+				<thead>
+					<tr>
+						<th aria-sort={ariaSort(sort, 'name')}>
+							<SortHeader label="Name" sortKey="name" bind:sort />
+						</th>
+						<th class="col-used" aria-sort={ariaSort(sort, 'used')}>
+							<SortHeader label="Used in" sortKey="used" dir="desc" align="right" bind:sort />
+						</th>
+						<th class="col-actions"><span class="visually-hidden">Actions</span></th>
+					</tr>
+				</thead>
+				<tbody>
+					{#each rows as tag (tag.TagId)}
+						<tr>
+							{#if editingId === tag.TagId}
+								<td colspan="2">
+									<input type="text" bind:value={editingName} style="max-width: 220px;" />
+								</td>
+								<td class="col-actions">
+									<div class="row">
+										<button onclick={() => saveEdit(tag.TagId)}>Save</button>
+										<button onclick={() => (editingId = null)}>Cancel</button>
+									</div>
+								</td>
+							{:else}
+								<td><span class="tag-pill">{tag.Name}</span></td>
+								<td class="col-used muted"
+									>{tag.UsageCount} {tag.UsageCount === 1 ? 'log' : 'logs'}</td
+								>
+								<td class="col-actions">
+									<div class="row">
+										<button onclick={() => startEdit(tag)} disabled={auth.isDemo}>Rename</button>
+										<button
+											class="danger"
+											onclick={() => deleteTag(tag.TagId)}
+											disabled={auth.isDemo}>Delete</button
+										>
+									</div>
+								</td>
+							{/if}
+						</tr>
+					{/each}
+				</tbody>
+			</table>
 		</div>
 		{#if auth.isDemo}
 			<p class="muted">Renaming and deleting are disabled in demo mode.</p>
 		{/if}
 	{/if}
 </div>
+
+<style>
+	.tag-table {
+		width: 100%;
+		border-collapse: collapse;
+	}
+	.tag-table th {
+		text-align: left;
+		font-size: 0.8rem;
+		color: var(--text-muted);
+		font-weight: 600;
+		/* No padding: the SortHeader button inside fills the cell and carries it. */
+		padding: 0;
+		border-bottom: 1px solid var(--border);
+	}
+	.tag-table td {
+		padding: 0.5rem 0.75rem;
+		border-bottom: 1px solid var(--border);
+		vertical-align: middle;
+	}
+	.tag-table tbody tr:last-child td {
+		border-bottom: none;
+	}
+	.col-used {
+		width: 1%;
+		white-space: nowrap;
+		text-align: right;
+	}
+	.col-actions {
+		width: 1%;
+		white-space: nowrap;
+	}
+	.col-actions .row {
+		justify-content: flex-end;
+	}
+	.visually-hidden {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip: rect(0 0 0 0);
+		white-space: nowrap;
+	}
+</style>

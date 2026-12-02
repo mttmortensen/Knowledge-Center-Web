@@ -1,8 +1,8 @@
 import { api } from './client';
-import type { Tag } from '$lib/types/api';
+import type { Tag, TagListItem } from '$lib/types/api';
 
 export const tagsApi = {
-	getAll: () => api.get<Tag[]>('/tags'),
+	getAll: () => api.get<TagListItem[]>('/tags'),
 	getById: (id: number) => api.get<Tag>(`/tags/${id}`),
 	create: (name: string) => api.post<Tag>('/tags', { Name: name }),
 	update: (id: number, name: string) => api.put<Tag>(`/tags/${id}`, { Name: name }),

@@ -121,6 +121,11 @@ export interface Tag {
 	Name: string;
 }
 
+/** A tag as GET /tags lists it: with how many log entries carry it. */
+export interface TagListItem extends Tag {
+	UsageCount: number;
+}
+
 /** Who is signed in (GET /auth/me). */
 export interface Me {
 	Username: string;
