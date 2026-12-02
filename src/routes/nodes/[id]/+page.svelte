@@ -12,6 +12,7 @@
 	import { formatSeconds, humanDuration } from '$lib/tracking/format';
 	import TrackingTimer from '$lib/components/tracking/TrackingTimer.svelte';
 	import TimerHistory from '$lib/components/tracking/TimerHistory.svelte';
+	import TickDotChart from '$lib/components/tracking/TickDotChart.svelte';
 	import LogTable, { defaultLogSort, sortLogs } from '$lib/components/LogTable.svelte';
 	import ActionTable, { openFirstActionSort, sortActions } from '$lib/components/ActionTable.svelte';
 	import MetaPanel, { type MetaRow } from '$lib/components/MetaPanel.svelte';
@@ -24,6 +25,7 @@
 		ActionItem,
 		LearnSession,
 		KnowledgeNodeTicks,
+		TrackingCheckIn,
 		TrackingSession
 	} from '$lib/types/api';
 	import { auth } from '$lib/stores/auth.svelte';
@@ -40,6 +42,7 @@
 	// off, streaks). Both reload whenever a timer or tick-off changes.
 	let timers = $state<TrackingSession[]>([]);
 	let nodeTicks = $state<KnowledgeNodeTicks | null>(null);
+	let tickOffs = $state<TrackingCheckIn[]>([]);
 	let tickBusy = $state(false);
 	let tickError = $state('');
 	const trackedSeconds = $derived(timers.reduce((sum, t) => sum + t.FocusedSeconds, 0));
@@ -207,11 +210,13 @@
 
 	// Tracking loads on its own, and again whenever a timer or tick-off changes.
 	async function loadTracking(id: number) {
-		const [sessions, details] = await Promise.all([
+		const [sessions, details, checkIns] = await Promise.all([
 			trackingApi.getSessions({ nodeId: id, status: 'Completed', limit: 500 }).catch(() => []),
-			knowledgeNodesApi.getById(id).catch(() => null)
+			knowledgeNodesApi.getById(id).catch(() => null),
+			trackingApi.getCheckIns({ nodeId: id }).catch(() => [])
 		]);
 		timers = sessions;
+		tickOffs = checkIns;
 		nodeTicks = details?.Ticks ?? null;
 	}
 
@@ -548,6 +553,20 @@
 				{#if tickError}
 					<div class="error-banner">{tickError}</div>
 				{/if}
+				<div class="card ticks-card">
+					<h3>Ticks</h3>
+					<TickDotChart
+						checkIns={tickOffs}
+						showNames={false}
+						ranges={[
+							{ label: '7 days', days: 7 },
+							{ label: '30 days', days: 30 },
+							{ label: '90 days', days: 90 },
+							{ label: 'Year', days: 365 },
+							{ label: 'All', days: null }
+						]}
+					/>
+				</div>
 				{#if timers.length === 0}
 					<div class="empty-state">No timers yet.</div>
 				{:else}
@@ -612,6 +631,13 @@
 	}
 	.timer-card {
 		margin-top: 1rem;
+	}
+	.ticks-card {
+		margin: 1rem 0;
+	}
+	.ticks-card h3 {
+		margin: 0 0 0.5rem;
+		font-size: 1rem;
 	}
 	.timer-card .link {
 		background: none;

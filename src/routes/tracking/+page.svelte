@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { page } from '$app/state';
 	import { trackingApi } from '$lib/api/tracking';
 	import { timer } from '$lib/stores/timer.svelte';
 	import { dayStreaks, formatSeconds, humanDuration, todayKey } from '$lib/tracking/format';
@@ -39,8 +40,9 @@
 		load();
 	});
 
+	// The nav's Start a timer button links here with ?start.
 	$effect(() => {
-		if (timer.open) showTimer = true;
+		if (timer.open || page.url.searchParams.has('start')) showTimer = true;
 	});
 </script>
 

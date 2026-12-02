@@ -67,6 +67,9 @@
 				{/if}
 				<a href="/logs/new" onclick={closeMenu}><button class="primary">Add log</button></a>
 				<a href="/actions/new" onclick={closeMenu}><button class="primary">Add action</button></a>
+				{#if !timer.open}
+					<a href="/tracking?start" onclick={closeMenu}><button class="primary">Start a timer</button></a>
+				{/if}
 				{#if !auth.isDemo}
 					<a href="/passkeys" onclick={closeMenu}>Passkeys</a>
 				{/if}

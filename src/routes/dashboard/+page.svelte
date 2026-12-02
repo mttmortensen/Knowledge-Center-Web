@@ -173,10 +173,7 @@
 				</div>
 
 				<div class="card heatmap-card">
-					<div class="row-between">
-						<h2>Tracking</h2>
-						<a href="/tracking">Start a timer</a>
-					</div>
+					<h2>Tracking</h2>
 					<StreakStat
 						currentStreak={tickStreak.current}
 						longestStreak={tickStreak.longest}

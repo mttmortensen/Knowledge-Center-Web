@@ -22,8 +22,16 @@
 			{ label: 'Year', days: 365 }
 		],
 		initial = 1,
-		maxRows = 10
-	}: { checkIns: TrackingCheckIn[]; ranges?: Range[]; initial?: number; maxRows?: number } = $props();
+		maxRows = 10,
+		showNames = true
+	}: {
+		checkIns: TrackingCheckIn[];
+		ranges?: Range[];
+		initial?: number;
+		maxRows?: number;
+		/** Off for one node's own page, where the row is that node. */
+		showNames?: boolean;
+	} = $props();
 
 	const DOT = 10;
 	const GAP = 4;
@@ -56,7 +64,7 @@
 
 <div class="tick-chart">
 	<div class="toolbar">
-		<span class="muted total">{total} {total === 1 ? 'Tick' : 'Ticks'} on {rows.length} {rows.length === 1 ? 'node' : 'nodes'}</span>
+		<span class="muted total">{total} {total === 1 ? 'Tick' : 'Ticks'}{showNames ? ` on ${rows.length} ${rows.length === 1 ? 'node' : 'nodes'}` : ''}</span>
 		<div class="ranges" role="group" aria-label="Time range">
 			{#each ranges as r, i (r.label)}
 				<button type="button" aria-pressed={i === rangeIndex} onclick={() => (rangeIndex = i)}>{r.label}</button>
@@ -67,13 +75,15 @@
 	{#if rows.length === 0}
 		<p class="muted empty">No Ticks in this range. Tick a node off from its page, or when you save a timer.</p>
 	{:else}
-		<div class="grid" role="list">
+		<div class="grid" class:no-names={!showNames} role="list">
 			{#each shown as r (r.NodeId)}
 				<div class="row" role="listitem">
-					<div class="name">
-						<a href="/nodes/{r.NodeId}">{r.NodeTitle}</a>
-						<small>{r.DomainName}</small>
-					</div>
+					{#if showNames}
+						<div class="name">
+							<a href="/nodes/{r.NodeId}">{r.NodeTitle}</a>
+							<small>{r.DomainName}</small>
+						</div>
+					{/if}
 					<!-- Every track is the same grid column, so any of them gives the room for dots. -->
 					<div
 						class="track"
@@ -147,6 +157,9 @@
 		column-gap: 0.75rem;
 		row-gap: 0.55rem;
 		align-items: center;
+	}
+	.grid.no-names {
+		grid-template-columns: minmax(0, 1fr) auto;
 	}
 	.row {
 		display: contents;
