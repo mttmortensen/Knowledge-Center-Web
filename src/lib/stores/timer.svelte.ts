@@ -2,6 +2,7 @@ import { browser } from '$app/environment';
 import { trackingApi } from '$lib/api/tracking';
 import { auth } from './auth.svelte';
 import type { TrackingSession } from '$lib/types/api';
+import { formatCountdown } from '$lib/tracking/format';
 
 // The one Tracking timer. The API owns it (only one can be open, and it
 // follows you between devices); this store mirrors it and counts down locally
@@ -10,9 +11,10 @@ import type { TrackingSession } from '$lib/types/api';
 //
 // The server doesn't stop a timer when its time is up; the client does. So
 // when the countdown reaches zero this records it from whatever page is open,
-// ticking the node off for today too unless that was switched off.
+// adding a Tick on the node too unless that was switched off.
 
 const RESYNC_MS = 60_000;
+const SECONDS_KEY = 'kc.timer.countInSeconds';
 
 class TimerState {
 	session = $state<TrackingSession | null>(null);
@@ -22,8 +24,13 @@ class TimerState {
 	now = $state(Date.now());
 	busy = $state(false);
 	error = $state('');
-	/** Tick the node off for today when the timer is stopped or runs out. */
+	/** Add a Tick on the node when the timer is stopped or runs out. */
 	checkInOnStop = $state(true);
+	/**
+	 * Count the running timer down in plain seconds (1,500) instead of a clock
+	 * (25:00). Picked when setting a timer up; this device remembers it.
+	 */
+	countInSeconds = $state(browser && localStorage.getItem(SECONDS_KEY) === '1');
 	/** The timer just recorded, until the next one starts. */
 	lastSaved = $state<TrackingSession | null>(null);
 	/** Bumps on every start, stop, cancel, tick-off or delete, so lists know to reload. */
@@ -53,6 +60,16 @@ class TimerState {
 	get remaining(): number {
 		if (!this.session) return 0;
 		return Math.max(0, Math.ceil((this.session.RemainingSeconds ?? 0) - this.#runningFor()));
+	}
+
+	/** What's left, as the timer shows it everywhere (nav chip, tab title). */
+	get display(): string {
+		return formatCountdown(this.remaining, this.countInSeconds);
+	}
+
+	setCountInSeconds(on: boolean) {
+		this.countInSeconds = on;
+		if (browser) localStorage.setItem(SECONDS_KEY, on ? '1' : '0');
 	}
 
 	get elapsed(): number {

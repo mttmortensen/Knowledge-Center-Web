@@ -1,5 +1,5 @@
-// Tracking counts down in seconds: a 5 minute timer is a 300 second timer. These
-// helpers keep seconds as the headline number and add a readable length beside it.
+// Tracked time shows in minutes across the app. Counting the running timer down
+// in plain seconds (a 5 minute timer is 300) is an option picked when it starts.
 
 /** Quick-start presets, in minutes: 5 to 60 in steps of 5. */
 export const PRESET_MINUTES = Array.from({ length: 12 }, (_, i) => (i + 1) * 5);
@@ -21,6 +21,27 @@ export function humanDuration(seconds: number): string {
 	if (h > 0) return m > 0 ? `${h}h ${m}m` : `${h}h`;
 	if (m > 0) return s > 0 ? `${m}m ${s}s` : `${m}m`;
 	return `${s}s`;
+}
+
+/** Tracked time as the app shows it: "45s" under a minute, else "15m" or "1h 15m" (to the nearest minute). */
+export function formatMinutes(seconds: number): string {
+	const total = Math.max(0, Math.round(seconds));
+	if (total < 60) return `${total}s`;
+	const minutes = Math.round(total / 60);
+	const h = Math.floor(minutes / 60);
+	const m = minutes % 60;
+	if (h === 0) return `${m}m`;
+	return m > 0 ? `${h}h ${m}m` : `${h}h`;
+}
+
+/** The running timer: plain seconds ("1,500") when counting in seconds, else a clock ("25:00", "1:05:00"). */
+export function formatCountdown(seconds: number, inSeconds: boolean): string {
+	const total = Math.max(0, Math.round(seconds));
+	if (inSeconds) return total.toLocaleString('en-US');
+	const h = Math.floor(total / 3600);
+	const m = Math.floor((total % 3600) / 60);
+	const s = String(total % 60).padStart(2, '0');
+	return h > 0 ? `${h}:${String(m).padStart(2, '0')}:${s}` : `${m}:${s}`;
 }
 
 /** Minutes for a custom timer, or null unless it's a whole number from 1 to 240. */
@@ -82,19 +103,23 @@ export interface NodeTicks {
 	Ticks: number;
 	/** The node's latest tick-off day, yyyy-MM-dd. */
 	LastDay: string;
+	/** Ticks on `today`. */
+	TodayTicks: number;
 }
 
 /** Tick-offs per node on or after `from` (yyyy-MM-dd), most Ticks first. */
 export function ticksByNode(
 	checkIns: { NodeId: number; NodeTitle: string; DomainName: string; Day: string }[],
-	from?: string
+	from?: string,
+	today = todayKey()
 ): NodeTicks[] {
 	const byNode = new Map<number, NodeTicks>();
 	for (const c of checkIns) {
 		const day = c.Day.slice(0, 10);
 		if (from && day < from) continue;
-		const row = byNode.get(c.NodeId) ?? { NodeId: c.NodeId, NodeTitle: c.NodeTitle, DomainName: c.DomainName, Ticks: 0, LastDay: day };
+		const row = byNode.get(c.NodeId) ?? { NodeId: c.NodeId, NodeTitle: c.NodeTitle, DomainName: c.DomainName, Ticks: 0, LastDay: day, TodayTicks: 0 };
 		row.Ticks += 1;
+		if (day === today) row.TodayTicks += 1;
 		if (day > row.LastDay) row.LastDay = day;
 		byNode.set(c.NodeId, row);
 	}

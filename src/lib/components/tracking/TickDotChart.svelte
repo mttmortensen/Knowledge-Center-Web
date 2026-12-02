@@ -43,7 +43,6 @@
 	let showAll = $state(false);
 	let trackWidth = $state(0);
 
-	const today = todayKey();
 	const from = $derived.by(() => {
 		const days = ranges[rangeIndex]?.days;
 		if (days == null) return undefined;
@@ -91,7 +90,7 @@
 						title="{r.Ticks} {r.Ticks === 1 ? 'Tick' : 'Ticks'}, last {formatDay(r.LastDay)}"
 					>
 						{#each { length: dots(r.Ticks) } as _, d}
-							<span class="dot" class:today={r.LastDay === today && d === dots(r.Ticks) - 1}></span>
+							<span class="dot" class:today={d >= dots(r.Ticks) - Math.ceil(r.TodayTicks / perDot)}></span>
 						{/each}
 					</div>
 					<span class="count">{r.Ticks}</span>
@@ -101,7 +100,7 @@
 
 		<div class="foot muted">
 			<span><i class="dot"></i> {perDot === 1 ? '1 Tick' : `${perDot} Ticks`}</span>
-			<span><i class="dot today"></i> ticked off today</span>
+			<span><i class="dot today"></i> today</span>
 			{#if rows.length > maxRows}
 				<button type="button" class="link" onclick={() => (showAll = !showAll)}>
 					{showAll ? 'Show fewer' : `Show all ${rows.length}`}

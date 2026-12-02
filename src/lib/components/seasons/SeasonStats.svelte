@@ -5,7 +5,7 @@
 	import Pagination from '$lib/components/Pagination.svelte';
 	import SortHeader from '$lib/components/SortHeader.svelte';
 	import RolePill from './RolePill.svelte';
-	import { formatSeconds, humanDuration } from '$lib/tracking/format';
+	import { formatMinutes } from '$lib/tracking/format';
 
 	// A season's activity: totals, where the work went by role, and every node
 	// worked on. Shared by the active season page and ended reports.
@@ -80,7 +80,7 @@
 		>
 	</div>
 	<a class="kpi tracking" href="#season-tracking">
-		<span class="kpi-value">{formatSeconds(focusSeconds)}</span>
+		<span class="kpi-value">{formatMinutes(focusSeconds)}</span>
 		<span class="muted"
 			>Tracking · {tracking?.CheckIns ?? 0}
 			{(tracking?.CheckIns ?? 0) === 1 ? 'Tick' : 'Ticks'} · {tracking?.FocusSessions ?? 0}
@@ -219,7 +219,7 @@
 		<div class="row-between">
 			<h3>Tracking</h3>
 			<span class="muted small"
-				>{formatSeconds(focusSeconds)} focused{focusSeconds ? ` (${humanDuration(focusSeconds)})` : ''} · {tracking.FocusMinutesShare}%
+				>{formatMinutes(focusSeconds)} focused · {tracking.FocusMinutesShare}%
 				on Focus domains · {tracking.TrackedDays} tracked {tracking.TrackedDays === 1 ? 'day' : 'days'}</span
 			>
 		</div>
@@ -241,11 +241,11 @@
 						<tr>
 							<td><a href="/nodes/{t.NodeId}">{t.NodeTitle}</a></td>
 							<td>{#if t.Role}<RolePill role={t.Role} />{/if}</td>
-							<td class="n">{t.CheckInDays}</td>
+							<td class="n" title="{t.CheckInDays} {t.CheckInDays === 1 ? 'day' : 'days'}">{t.Ticks ?? t.CheckInDays}</td>
 							<td class="n">{Math.round(t.Consistency)}%</td>
 							<td class="n">{t.CurrentStreak}<span class="of"> / {t.LongestStreak}</span></td>
 							<td class="n">{t.FocusSessions}</td>
-							<td class="n" title={humanDuration(t.FocusMinutes * 60)}><b>{formatSeconds(t.FocusMinutes * 60)}</b></td>
+							<td class="n"><b>{formatMinutes(t.FocusMinutes * 60)}</b></td>
 						</tr>
 					{/each}
 				</tbody>

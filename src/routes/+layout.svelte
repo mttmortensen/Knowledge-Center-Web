@@ -30,7 +30,7 @@
 
 <svelte:head>
 	<link rel="icon" href={favicon} />
-	<title>{timer.open ? `${timer.remaining}s${timer.paused ? ' (paused)' : ''} · KC` : 'KC'}</title>
+	<title>{timer.open ? `${timer.display}${timer.countInSeconds ? 's' : ''}${timer.paused ? ' (paused)' : ''} · KC` : 'KC'}</title>
 </svelte:head>
 
 {#if !isLoginPage && auth.isAuthenticated}

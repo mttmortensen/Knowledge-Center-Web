@@ -2,7 +2,7 @@
 	import { page } from '$app/state';
 	import { trackingApi } from '$lib/api/tracking';
 	import { timer } from '$lib/stores/timer.svelte';
-	import { dayStreaks, formatSeconds, humanDuration, todayKey } from '$lib/tracking/format';
+	import { dayStreaks, formatMinutes, todayKey } from '$lib/tracking/format';
 	import type { TrackingCheckIn, TrackingSession } from '$lib/types/api';
 	import TrackingTimer from '$lib/components/tracking/TrackingTimer.svelte';
 	import TimerHistory from '$lib/components/tracking/TimerHistory.svelte';
@@ -51,7 +51,7 @@
 		<div>
 			<h1>Tracking</h1>
 			<p class="muted intro">
-				Focus timers on a Knowledge Node, counted down in seconds, and Ticks: a node ticked off for the day.
+				Focus timers on a Knowledge Node, and Ticks: one each time you tick a node off or save a timer on it.
 			</p>
 		</div>
 		{#if !showTimer}
@@ -80,8 +80,8 @@
 	{:else}
 		<div class="card kpis">
 			<div class="kpi">
-				<span class="kpi-value">{formatSeconds(totalSeconds)}</span>
-				<span class="muted">Tracked · {humanDuration(totalSeconds)}</span>
+				<span class="kpi-value">{formatMinutes(totalSeconds)}</span>
+				<span class="muted">Tracked</span>
 			</div>
 			<div class="kpi">
 				<span class="kpi-value">{sessions.length}</span>

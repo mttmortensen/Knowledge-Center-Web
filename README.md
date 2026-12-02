@@ -36,13 +36,16 @@ Entry syntax:
 
 ## Tracking
 
-`/tracking` runs focus timers against a Knowledge Node, counted down in seconds (a
-5 minute timer is 300s), on the API's `/api/tracking`. Start from the presets (5-60
-minutes in steps of 5), a custom length (whole minutes, 1-240), or the Tracking
-section on a node's page. A **Tick** is a node ticked off for a day: from the node's
-page, or when a timer is saved. Each Tick scores one in a season, like a log, so a
-day's timers on a node count once. Ticks per node show as rows of dots on the Tracking
-page and the dashboard.
+`/tracking` runs focus timers against a Knowledge Node on the API's `/api/tracking`.
+Start from the presets (5-60 minutes in steps of 5), a custom length (whole minutes,
+1-240), the nav's **Start a timer**, or the Tracking section on a node's page. Tracked
+time shows in minutes everywhere; counting the running timer down in plain seconds (a 5
+minute timer shows 300) is an option when setting one up, remembered per device.
+
+A **Tick** is one tick-off on a node: **+ Tick** on its page, or saving a timer on it.
+A node can be ticked many times a day, and every Tick scores one in a season, like a
+log. Streaks and consistency go by days with a Tick. Ticks per node show as rows of dots
+on the Tracking page, the dashboard and the node's page.
 
 The API owns the one open timer, so it follows you between devices.
 `src/lib/stores/timer.svelte.ts` mirrors it, counts down locally between syncs, shows

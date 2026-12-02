@@ -4,7 +4,7 @@
 	import { domainsApi } from '$lib/api/domains';
 	import { auth } from '$lib/stores/auth.svelte';
 	import { timer } from '$lib/stores/timer.svelte';
-	import { customMinutes, formatSeconds, humanDuration, MAX_MINUTES, PRESET_MINUTES } from '$lib/tracking/format';
+	import { customMinutes, formatMinutes, MAX_MINUTES, PRESET_MINUTES } from '$lib/tracking/format';
 	import type { Domain, KnowledgeNode } from '$lib/types/api';
 
 	/**
@@ -73,14 +73,12 @@
 				Timer on <a href="/nodes/{session.NodeId}">{session.NodeTitle}</a>
 			</div>
 			<div class="count">
-				<span class="seconds">{timer.remaining.toLocaleString('en-US')}</span>
-				<span class="unit">seconds {timer.paused ? 'left · paused' : 'left'}</span>
+				<span class="seconds">{timer.display}</span>
+				<span class="unit">{timer.countInSeconds ? 'seconds ' : ''}{timer.paused ? 'left · paused' : 'left'}</span>
 			</div>
 			<div class="bar"><span style:width="{progress}%"></span></div>
 			<div class="muted sub">
-				{formatSeconds(timer.elapsed)} of {formatSeconds(timer.plannedSeconds)} · {humanDuration(
-					timer.plannedSeconds
-				)} timer
+				{formatMinutes(timer.elapsed)} of a {formatMinutes(timer.plannedSeconds)} timer
 			</div>
 
 			<input
@@ -93,7 +91,7 @@
 			/>
 			<label class="check">
 				<input type="checkbox" bind:checked={timer.checkInOnStop} />
-				Also tick {session.NodeTitle} off for today when it's saved
+				Add a Tick on {session.NodeTitle} when it's saved
 			</label>
 
 			<div class="row">
@@ -121,13 +119,13 @@
 		<div class="elsewhere">
 			A timer is already running on
 			<a href="/nodes/{session.NodeId}">{session.NodeTitle}</a>
-			({formatSeconds(timer.remaining)} left). Only one runs at a time.
+			({timer.display}{timer.countInSeconds ? 's' : ''} left). Only one runs at a time.
 			<a href="/tracking">Go to it</a>
 		</div>
 	{:else}
 		{#if timer.lastSaved}
 			<div class="saved">
-				Saved: <strong>{formatSeconds(timer.lastSaved.FocusedSeconds)}</strong> on
+				Saved: <strong>{formatMinutes(timer.lastSaved.FocusedSeconds)}</strong> on
 				{timer.lastSaved.NodeTitle}{timer.lastSaved.FocusedSeconds < timer.lastSaved.PlannedMinutes * 60
 					? ' (stopped early)'
 					: ''}
@@ -157,7 +155,7 @@
 		</div>
 
 		<div class="field">
-			<span class="label">Quick start <span class="muted">(seconds)</span></span>
+			<span class="label">Quick start</span>
 			<div class="presets">
 				{#each PRESET_MINUTES as minutes (minutes)}
 					<button
@@ -166,7 +164,7 @@
 						disabled={!nodeId || timer.busy || auth.isDemo}
 						title="{minutes} minutes"
 					>
-						<b>{(minutes * 60).toLocaleString('en-US')}</b><small>{minutes} min</small>
+						<b>{minutes}</b><small>{timer.countInSeconds ? `${(minutes * 60).toLocaleString('en-US')}s` : 'min'}</small>
 					</button>
 				{/each}
 			</div>
@@ -185,11 +183,19 @@
 					<input id="timer-custom" type="number" min="1" max={MAX_MINUTES} step="1" placeholder="7" bind:value={customAmount} />
 					<span class="muted">minutes</span>
 					<button type="submit" class="primary" disabled={!nodeId || !custom || timer.busy || auth.isDemo}>
-						Start{custom ? ` ${formatSeconds(custom * 60)}` : ''}
+						Start{custom ? ` ${formatMinutes(custom * 60)}` : ''}
 					</button>
 				</div>
 			</div>
 		</form>
+		<label class="check">
+			<input
+				type="checkbox"
+				checked={timer.countInSeconds}
+				onchange={(e) => timer.setCountInSeconds(e.currentTarget.checked)}
+			/>
+			Count down in seconds <span class="muted">(a 5 minute timer shows 300)</span>
+		</label>
 		{#if auth.isDemo}
 			<p class="muted">Starting timers is disabled in demo mode.</p>
 		{:else if !nodeId}

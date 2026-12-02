@@ -2,7 +2,7 @@
 	import type { KnowledgeNodeInline } from '$lib/types/api';
 	import { sortRows, type SortColumn, type SortState, type SortValue } from '$lib/utils/tableSort';
 	import { displayStatus } from '$lib/utils/tableFilter';
-	import { formatSeconds, humanDuration } from '$lib/tracking/format';
+	import { formatMinutes, humanDuration } from '$lib/tracking/format';
 
 	export const nodeSortColumns: SortColumn[] = [
 		{ key: 'title', label: 'Title' },
@@ -143,7 +143,7 @@
 							: 'No timers yet'}
 					>
 						{#if tickTotals.get(node.Id)}
-							{formatSeconds(tickTotals.get(node.Id)!.seconds)}
+							{formatMinutes(tickTotals.get(node.Id)!.seconds)}
 							<small>· {tickTotals.get(node.Id)!.count}</small>
 						{:else}0{/if}
 					</td>

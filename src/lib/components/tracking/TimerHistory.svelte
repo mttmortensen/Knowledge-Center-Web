@@ -2,7 +2,7 @@
 	import { trackingApi } from '$lib/api/tracking';
 	import { auth } from '$lib/stores/auth.svelte';
 	import { timer } from '$lib/stores/timer.svelte';
-	import { formatSeconds, humanDuration } from '$lib/tracking/format';
+	import { formatMinutes, humanDuration } from '$lib/tracking/format';
 	import type { TrackingSession } from '$lib/types/api';
 	import Pagination from '$lib/components/Pagination.svelte';
 
@@ -26,7 +26,7 @@
 	const ranToZero = (s: TrackingSession) => s.FocusedSeconds >= s.PlannedMinutes * 60;
 
 	async function remove(s: TrackingSession) {
-		if (!confirm(`Delete this ${formatSeconds(s.FocusedSeconds)} timer?`)) return;
+		if (!confirm(`Delete this ${formatMinutes(s.FocusedSeconds)} timer?`)) return;
 		error = '';
 		try {
 			await trackingApi.deleteSession(s.SessionId);
@@ -72,10 +72,10 @@
 						</td>
 					{/if}
 					<td class="n" data-label="Ran" title={humanDuration(s.FocusedSeconds)}>
-						<b>{formatSeconds(s.FocusedSeconds)}</b>
+						<b>{formatMinutes(s.FocusedSeconds)}</b>
 					</td>
 					<td class="n muted" data-label="Set" title={humanDuration(s.PlannedMinutes * 60)}>
-						{formatSeconds(s.PlannedMinutes * 60)}
+						{formatMinutes(s.PlannedMinutes * 60)}
 					</td>
 					<td data-label="Result">
 						<span class="tag-pill" class:completed={ranToZero(s)} class:early={!ranToZero(s)}>

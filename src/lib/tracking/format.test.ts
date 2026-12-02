@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+	formatCountdown,
+	formatMinutes,
 	ticksByNode,
 	ticksPerDot,
 	customMinutes,
@@ -57,11 +59,27 @@ describe('tracking format', () => {
 		expect(dayStreaks([], '2026-12-01')).toEqual({ current: 0, longest: 0 });
 	});
 
+	it('shows tracked time in minutes', () => {
+		expect(formatMinutes(45)).toBe('45s');
+		expect(formatMinutes(901)).toBe('15m');
+		expect(formatMinutes(4504)).toBe('1h 15m');
+		expect(formatMinutes(3600)).toBe('1h');
+	});
+
+	it('counts down in seconds or as a clock', () => {
+		expect(formatCountdown(1500, true)).toBe('1,500');
+		expect(formatCountdown(1500, false)).toBe('25:00');
+		expect(formatCountdown(65, false)).toBe('1:05');
+		expect(formatCountdown(3900, false)).toBe('1:05:00');
+	});
+
 	it('counts Ticks per node in a window, most first', () => {
 		const c = (NodeId: number, Day: string) => ({ NodeId, NodeTitle: `N${NodeId}`, DomainName: 'D', Day });
 		const rows = ticksByNode([c(1, '2026-11-01'), c(2, '2026-11-20'), c(2, '2026-11-21'), c(3, '2026-11-25'), c(1, '2026-11-30')], '2026-11-15');
 		expect(rows.map((r) => [r.NodeId, r.Ticks])).toEqual([[2, 2], [1, 1], [3, 1]]);
 		expect(rows[1].LastDay).toBe('2026-11-30');
+		const sameDay = ticksByNode([c(1, '2026-12-02'), c(1, '2026-12-02'), c(1, '2026-12-01')], undefined, '2026-12-02');
+		expect([sameDay[0].Ticks, sameDay[0].TodayTicks]).toEqual([3, 2]);
 		expect(ticksByNode([c(1, '2026-11-01')])).toHaveLength(1);
 	});
 

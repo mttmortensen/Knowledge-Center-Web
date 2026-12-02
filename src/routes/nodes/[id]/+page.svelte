@@ -9,7 +9,7 @@
 	import { domainsApi } from '$lib/api/domains';
 	import { trackingApi } from '$lib/api/tracking';
 	import { timer } from '$lib/stores/timer.svelte';
-	import { formatSeconds, humanDuration } from '$lib/tracking/format';
+	import { formatMinutes } from '$lib/tracking/format';
 	import TrackingTimer from '$lib/components/tracking/TrackingTimer.svelte';
 	import TimerHistory from '$lib/components/tracking/TimerHistory.svelte';
 	import TickDotChart from '$lib/components/tracking/TickDotChart.svelte';
@@ -140,12 +140,12 @@
 			{
 				label: 'Ticks',
 				value: nodeTicks
-					? `${nodeTicks.Ticks} ${nodeTicks.Ticks === 1 ? 'day' : 'days'} ticked off · streak ${nodeTicks.CurrentStreak} (best ${nodeTicks.LongestStreak})`
-					: '0 days ticked off'
+					? `${nodeTicks.Ticks} over ${nodeTicks.TickDays ?? nodeTicks.Ticks} ${(nodeTicks.TickDays ?? nodeTicks.Ticks) === 1 ? 'day' : 'days'} · streak ${nodeTicks.CurrentStreak} (best ${nodeTicks.LongestStreak})`
+					: '0'
 			},
 			{
 				label: 'Focus timers',
-				value: `${timers.length} · ${formatSeconds(trackedSeconds)}${trackedSeconds >= 60 ? ` (${humanDuration(trackedSeconds)})` : ''}`
+				value: `${timers.length} · ${formatMinutes(trackedSeconds)}`
 			},
 			{ label: 'Node ID', value: `#${node.Id}` }
 		];
@@ -220,19 +220,22 @@
 		nodeTicks = details?.Ticks ?? null;
 	}
 
-	async function toggleTickToday() {
+	// Every click adds a Tick; Undo takes back today's latest.
+	async function tick(undo = false) {
 		tickBusy = true;
 		tickError = '';
 		try {
-			if (nodeTicks?.TickedToday) await trackingApi.uncheck(nodeId);
+			if (undo) await trackingApi.uncheck(nodeId);
 			else await trackingApi.checkIn(nodeId);
 			timer.changed();
 		} catch (err) {
-			tickError = err instanceof Error ? err.message : 'Failed to update today’s tick.';
+			tickError = err instanceof Error ? err.message : 'Failed to update today’s Ticks.';
 		} finally {
 			tickBusy = false;
 		}
 	}
+
+	const ticksToday = $derived(nodeTicks?.TicksToday ?? (nodeTicks?.TickedToday ? 1 : 0));
 
 	$effect(() => {
 		timer.version;
@@ -521,13 +524,21 @@
 					<h2>Tracking</h2>
 				</button>
 				<div class="row">
+					{#if ticksToday > 0}
+						<span class="ticked-today">✓ {ticksToday} today</span>
+						<button
+							class="link"
+							onclick={() => tick(true)}
+							disabled={tickBusy || auth.isDemo || node.IsArchived}
+							title="Take back today's latest Tick">Undo</button
+						>
+					{/if}
 					<button
-						class:ticked={nodeTicks?.TickedToday}
-						onclick={toggleTickToday}
+						onclick={() => tick()}
 						disabled={tickBusy || auth.isDemo || node.IsArchived}
-						title={nodeTicks?.TickedToday ? 'Click to untick today' : 'Mark this node as worked on today'}
+						title="Add a Tick on this node for today"
 					>
-						{nodeTicks?.TickedToday ? '✓ Ticked off today' : 'Tick off today'}
+						+ Tick
 					</button>
 					{#if !showTimer && !timerRunningHere}
 						<button
@@ -625,9 +636,17 @@
 	.learn-session .muted {
 		margin-top: 0.3rem;
 	}
-	button.ticked {
+	.ticked-today {
 		color: var(--success);
-		border-color: var(--success);
+		font-size: 0.9rem;
+		white-space: nowrap;
+	}
+	.row > button.link {
+		background: none;
+		border: 0;
+		padding: 0;
+		color: var(--text-muted);
+		font-size: 0.85rem;
 	}
 	.timer-card {
 		margin-top: 1rem;

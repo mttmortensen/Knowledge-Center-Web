@@ -11,7 +11,7 @@
 	import NoSeasonCard from '$lib/components/seasons/NoSeasonCard.svelte';
 	import { currentSeason } from '$lib/stores/season.svelte';
 	import { trackingApi } from '$lib/api/tracking';
-	import { dayStreaks, formatSeconds, humanDuration, todayKey } from '$lib/tracking/format';
+	import { dayStreaks, formatMinutes, formatSeconds, todayKey } from '$lib/tracking/format';
 	import type { CtpDayCount, TrackingCheckIn, TrackingSession } from '$lib/types/api';
 
 	let stats = $state<Stats | null>(null);
@@ -121,10 +121,10 @@
 			</a>
 			<a class="card card-link stat-card" href="/tracking">
 				<span class="stat-label muted">Tracked</span>
-				<span class="stat-value">{formatSeconds(trackedSeconds)}</span>
+				<span class="stat-value">{formatMinutes(trackedSeconds)}</span>
 				<span class="muted"
 					>{timers.length}
-					{timers.length === 1 ? 'timer' : 'timers'} · {humanDuration(trackedSeconds)}</span
+					{timers.length === 1 ? 'timer' : 'timers'} · {formatSeconds(trackedSeconds)}</span
 				>
 			</a>
 			<a

@@ -62,7 +62,7 @@
 						onclick={closeMenu}
 						title="{timer.session?.NodeTitle}{timer.paused ? ' (paused)' : ''}"
 					>
-						{timer.error ? 'Timer needs you' : `${timer.remaining.toLocaleString('en-US')}s`}
+						{timer.error ? 'Timer needs you' : `${timer.display}${timer.countInSeconds ? 's' : ''}`}
 					</a>
 				{/if}
 				<a href="/logs/new" onclick={closeMenu}><button class="primary">Add log</button></a>

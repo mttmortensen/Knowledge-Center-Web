@@ -31,9 +31,10 @@ export const trackingApi = {
 	/** Newest day first. Days are yyyy-MM-dd. */
 	getCheckIns: (filter: { nodeId?: number; from?: string; to?: string } = {}) =>
 		api.get<TrackingCheckIn[]>(`/tracking/check-ins${query(filter)}`),
-	/** Ticks a node off for today, or an earlier day. */
+	/** Adds a Tick on a node for today, or an earlier day. Every call adds one. */
 	checkIn: (nodeId: number, input: { Day?: string; Note?: string } = {}) =>
-		api.put<TrackingCheckIn>(`/tracking/check-ins/${nodeId}`, input),
+		api.post<TrackingCheckIn>(`/tracking/check-ins/${nodeId}`, input),
+	/** Takes back the node's latest Tick on a day (today by default). */
 	uncheck: (nodeId: number, day?: string) =>
 		api.delete<void>(`/tracking/check-ins/${nodeId}${query({ day })}`),
 

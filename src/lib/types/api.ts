@@ -204,8 +204,8 @@ export interface Stats {
 }
 
 // === Tracking ===
-// Focus timers (pomodoro style) run against a Knowledge Node, and daily
-// tick-offs: a node ticked off for a day. On a node, "Ticks" counts tick-off days.
+// Focus timers (pomodoro style) run against a Knowledge Node, and Ticks: one
+// per tick-off, as many a day as you like (each saved timer can add one).
 
 export type TrackingSessionStatus = 'Running' | 'Paused' | 'Completed' | 'Cancelled';
 
@@ -230,6 +230,7 @@ export interface TrackingSession {
 }
 
 export interface TrackingCheckIn {
+	CheckInId: number;
 	NodeId: number;
 	NodeTitle: string;
 	DomainId: number;
@@ -242,8 +243,11 @@ export interface TrackingCheckIn {
 
 /** All-time tracking on a node, from GET /knowledge-nodes/{id}. */
 export interface KnowledgeNodeTicks {
-	/** Days the node was ticked off. */
+	/** Every Tick; a node can be ticked many times a day. */
 	Ticks: number;
+	/** Distinct days with a Tick. */
+	TickDays?: number;
+	TicksToday?: number;
 	TickedToday: boolean;
 	LastTick: string | null;
 	CurrentStreak: number;
@@ -264,6 +268,9 @@ export interface TrackingNodeSummary {
 	From: string;
 	To: string;
 	DaysInRange: number;
+	/** Every Tick in the range; a node can be ticked many times a day. */
+	Ticks?: number;
+	/** Distinct days with a Tick. */
 	CheckInDays: number;
 	/** 0-100: share of DaysInRange the node was ticked off. */
 	Consistency: number;
@@ -397,7 +404,7 @@ export interface SeasonActivityTotals {
 	ActionsCompleted: number;
 	LearnSessions: number;
 	LearnEntries: number;
-	/** Node-days ticked off. Missing from seasons that ended before Ticks were scored. */
+	/** Every Tick in the season. Missing from seasons that ended before Ticks were scored. */
 	Ticks?: number;
 }
 
@@ -409,7 +416,7 @@ export interface SeasonDomainStats {
 	ActionsCreated: number;
 	ActionsCompleted: number;
 	LearnEntries: number;
-	/** Days ticked off (Tracking). Missing from seasons that ended before Ticks were scored. */
+	/** Ticks (Tracking), each one counted. Missing from seasons that ended before Ticks were scored. */
 	Ticks?: number;
 	/** Logs + completed actions + Learn entries + Ticks. */
 	Score: number;
