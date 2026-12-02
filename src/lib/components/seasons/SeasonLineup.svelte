@@ -29,59 +29,90 @@
 		{/if}
 	</div>
 
-	<div class="groups">
-		{#each [{ label: 'Focus', items: focus }, { label: 'Passive', items: passive }] as group (group.label)}
-			<div class="group">
-				<span class="group-label">{group.label} · {group.items.length}</span>
-				{#each group.items as m (m.DomainId)}
-					<div class="item">
-						<a href="/domains/{m.DomainId}"><RolePill role={m.Role} label={m.DomainName} /></a>
-						{#if m.Note}<span class="muted">{m.Note}</span>{/if}
-					</div>
-				{:else}
-					<span class="muted">None</span>
+	<!-- Weighted by role: Focus gets cards (with its notes), Passive a row of pills,
+	     and Resting folds away since it's everything else. -->
+	<div class="focus-cards">
+		{#each focus as m (m.DomainId)}
+			<a class="focus-card" href="/domains/{m.DomainId}">
+				<span class="group-label">Focus</span>
+				<span class="focus-name">{m.DomainName}</span>
+				{#if m.Note}<span class="focus-note">{m.Note}</span>{/if}
+			</a>
+		{:else}
+			<span class="muted">No Focus domains.</span>
+		{/each}
+	</div>
+
+	<div class="tier">
+		<span class="group-label">Passive · {passive.length}</span>
+		{#each passive as m (m.DomainId)}
+			<a href="/domains/{m.DomainId}" title={m.Note || undefined}
+				><RolePill role={m.Role} label={m.DomainName} /></a
+			>
+		{:else}
+			<span class="muted">None</span>
+		{/each}
+	</div>
+
+	{#if resting.length}
+		<details class="resting">
+			<summary class="group-label">Resting · {resting.length}</summary>
+			<div class="tier">
+				{#each resting as d (d.DomainId)}
+					<a href="/domains/{d.DomainId}"><RolePill role="Resting" label={d.DomainName} /></a>
 				{/each}
 			</div>
-		{/each}
-
-		{#if resting.length}
-			<div class="group resting">
-				<span class="group-label">Resting · {resting.length}</span>
-				<div class="chips">
-					{#each resting as d (d.DomainId)}
-						<a href="/domains/{d.DomainId}"><RolePill role="Resting" label={d.DomainName} /></a>
-					{/each}
-				</div>
-			</div>
-		{/if}
-	</div>
+		</details>
+	{/if}
 </div>
 
 <style>
 	.lineup {
 		display: flex;
 		flex-direction: column;
-		gap: 0.7rem;
+		gap: 0.8rem;
 	}
 	h3 {
 		margin: 0;
 		font-size: 1rem;
 	}
-	/* Side by side when the card is wide; wraps to one group per row on a phone. */
-	.groups {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 0.7rem 1.5rem;
+	.focus-cards {
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+		gap: 0.6rem;
 	}
-	.group {
+	.focus-card {
 		display: flex;
 		flex-direction: column;
-		gap: 0.35rem;
-		flex: 1 1 200px;
-		min-width: 0;
+		gap: 0.15rem;
+		padding: 0.7rem 0.85rem;
+		border-radius: var(--radius);
+		background: var(--season-focus-soft);
+		border: 1px solid transparent;
+		color: var(--season-focus);
 	}
-	.group.resting {
-		flex: 2 1 320px;
+	.focus-card:hover {
+		border-color: var(--season-focus);
+	}
+	.focus-card .group-label {
+		color: var(--season-focus);
+		opacity: 0.8;
+	}
+	.focus-name {
+		font-weight: 600;
+	}
+	.focus-note {
+		font-size: 0.85rem;
+		color: var(--text-muted);
+	}
+	.tier {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.35rem;
+	}
+	.tier > .group-label {
+		margin-right: 0.35rem;
 	}
 	.group-label {
 		font-size: 0.7rem;
@@ -90,16 +121,15 @@
 		text-transform: uppercase;
 		color: var(--text-muted);
 	}
-	.item {
-		display: flex;
-		justify-content: space-between;
-		align-items: baseline;
-		gap: 0.5rem;
+	.resting summary {
+		cursor: pointer;
+		width: fit-content;
 	}
-	.chips {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 0.35rem;
+	.resting summary:hover {
+		color: var(--text);
+	}
+	.resting[open] summary {
+		margin-bottom: 0.45rem;
 	}
 	a:hover {
 		text-decoration: none;
