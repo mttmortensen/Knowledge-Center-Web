@@ -6,6 +6,33 @@
 	import { timer } from '$lib/stores/timer.svelte';
 
 	let menuOpen = $state(false);
+	/** Which dropdown is open: the Library links, the New menu, or the gear menu. */
+	let dropdown = $state<'library' | 'new' | 'account' | null>(null);
+
+	const libraryLinks = [
+		{ href: '/domains', label: 'Domains' },
+		{ href: '/nodes', label: 'Knowledge Nodes' },
+		{ href: '/logs', label: 'Logs' },
+		{ href: '/learn', label: 'Learn' },
+		{ href: '/actions', label: 'Actions' },
+		{ href: '/tags', label: 'Tags' }
+	];
+
+	const inLibrary = $derived(
+		libraryLinks.some((link) => page.url.pathname.startsWith(link.href))
+	);
+
+	function toggle(name: 'library' | 'new' | 'account') {
+		dropdown = dropdown === name ? null : name;
+	}
+
+	// Clicking anywhere outside an open dropdown, or pressing Escape, closes it.
+	function onWindowClick(event: MouseEvent) {
+		if (!(event.target as Element).closest('.dropdown')) dropdown = null;
+	}
+	function onKeydown(event: KeyboardEvent) {
+		if (event.key === 'Escape') dropdown = null;
+	}
 
 	async function handleLogout() {
 		await logout();
@@ -14,13 +41,17 @@
 
 	function closeMenu() {
 		menuOpen = false;
+		dropdown = null;
 	}
 
 	$effect(() => {
 		page.url.pathname;
 		menuOpen = false;
+		dropdown = null;
 	});
 </script>
+
+<svelte:window onclick={onWindowClick} onkeydown={onKeydown} />
 
 <nav>
 	<div class="nav-inner">
@@ -39,15 +70,34 @@
 
 		<div class="nav-collapse" class:open={menuOpen}>
 			<div class="nav-links">
-				<a href="/dashboard" onclick={closeMenu}>Dashboard</a>
-				<a href="/seasons" onclick={closeMenu}>Seasons</a>
-				<a href="/domains" onclick={closeMenu}>Domains</a>
-				<a href="/nodes" onclick={closeMenu}>Knowledge Nodes</a>
-				<a href="/logs" onclick={closeMenu}>Logs</a>
-				<a href="/learn" onclick={closeMenu}>Learn</a>
-				<a href="/tracking" onclick={closeMenu}>Tracking</a>
-				<a href="/actions" onclick={closeMenu}>Actions</a>
-				<a href="/tags" onclick={closeMenu}>Tags</a>
+				<a href="/seasons" class:current={page.url.pathname.startsWith('/seasons')} onclick={closeMenu}
+					>Seasons</a
+				>
+				<div class="dropdown">
+					<button
+						type="button"
+						class="link-button"
+						class:current={inLibrary}
+						aria-expanded={dropdown === 'library'}
+						onclick={() => toggle('library')}
+					>
+						Library <span class="caret" aria-hidden="true">▾</span>
+					</button>
+					{#if dropdown === 'library'}
+						<div class="menu">
+							{#each libraryLinks as link (link.href)}
+								<a
+									href={link.href}
+									class:current={page.url.pathname.startsWith(link.href)}
+									onclick={closeMenu}>{link.label}</a
+								>
+							{/each}
+						</div>
+					{/if}
+				</div>
+				<a href="/tracking" class:current={page.url.pathname.startsWith('/tracking')} onclick={closeMenu}
+					>Tracking</a
+				>
 			</div>
 			<div class="nav-actions">
 				{#if auth.isDemo}
@@ -65,15 +115,46 @@
 						{timer.error ? 'Timer needs you' : `${timer.display}${timer.countInSeconds ? 's' : ''}`}
 					</a>
 				{/if}
-				<a href="/logs/new" onclick={closeMenu}><button class="primary">Add log</button></a>
-				<a href="/actions/new" onclick={closeMenu}><button class="primary">Add action</button></a>
-				{#if !timer.open}
-					<a href="/tracking?start" onclick={closeMenu}><button class="primary">Start a timer</button></a>
-				{/if}
-				{#if !auth.isDemo}
-					<a href="/passkeys" onclick={closeMenu}>Passkeys</a>
-				{/if}
-				<button onclick={handleLogout}>Log out</button>
+				<div class="dropdown">
+					<button
+						type="button"
+						class="primary"
+						aria-expanded={dropdown === 'new'}
+						onclick={() => toggle('new')}
+					>
+						+ New <span class="caret" aria-hidden="true">▾</span>
+					</button>
+					{#if dropdown === 'new'}
+						<div class="menu right">
+							<a href="/logs/new" onclick={closeMenu}>Log</a>
+							<a href="/actions/new" onclick={closeMenu}>Action</a>
+							{#if !timer.open}
+								<a href="/tracking?start" onclick={closeMenu}>Start a timer</a>
+							{/if}
+						</div>
+					{/if}
+				</div>
+				<div class="dropdown">
+					<button
+						type="button"
+						class="icon-button"
+						aria-label="Settings menu"
+						aria-expanded={dropdown === 'account'}
+						onclick={() => toggle('account')}
+					>
+						<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+							<circle cx="12" cy="12" r="3" />
+							<path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.6 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+						</svg>
+						<span class="mobile-label">Settings</span>
+					</button>
+					{#if dropdown === 'account'}
+						<div class="menu right">
+							<a href="/settings" onclick={closeMenu}>Settings</a>
+							<button type="button" class="menu-item danger-text" onclick={handleLogout}>Log out</button>
+						</div>
+					{/if}
+				</div>
 			</div>
 		</div>
 	</div>
@@ -153,6 +234,75 @@
 		color: var(--text);
 		text-decoration: none;
 	}
+	nav a.current,
+	.link-button.current {
+		color: var(--text);
+	}
+	.link-button {
+		background: none;
+		border: none;
+		padding: 0;
+		color: var(--text-muted);
+		font: inherit;
+		cursor: pointer;
+	}
+	.link-button:hover {
+		color: var(--text);
+		background: none;
+	}
+	.caret {
+		font-size: 0.75em;
+	}
+	.icon-button {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		padding: 0.4rem 0.5rem;
+	}
+	.dropdown {
+		position: relative;
+	}
+	.mobile-label {
+		display: none;
+	}
+	.menu {
+		position: absolute;
+		top: calc(100% + 0.4rem);
+		left: 0;
+		z-index: 50;
+		min-width: 170px;
+		display: flex;
+		flex-direction: column;
+		padding: 0.3rem;
+		background: var(--bg-elevated);
+		border: 1px solid var(--border);
+		border-radius: var(--radius);
+		box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+	}
+	.menu.right {
+		left: auto;
+		right: 0;
+	}
+	.menu a,
+	.menu .menu-item {
+		padding: 0.45rem 0.65rem;
+		border-radius: 6px;
+		white-space: nowrap;
+	}
+	.menu a:hover,
+	.menu .menu-item:hover {
+		background: var(--bg-hover);
+	}
+	.menu .menu-item {
+		background: none;
+		border: none;
+		text-align: left;
+		font: inherit;
+		cursor: pointer;
+	}
+	.danger-text {
+		color: var(--danger);
+	}
 	nav a.timer-chip {
 		color: var(--accent);
 		border: 1px solid var(--accent);
@@ -200,10 +350,6 @@
 			flex-direction: column;
 			gap: 0;
 		}
-		.nav-links a {
-			padding: 0.65rem 0.1rem;
-			border-bottom: 1px solid var(--border);
-		}
 		.nav-actions {
 			flex-direction: column;
 			align-items: stretch;
@@ -211,6 +357,38 @@
 		.nav-actions a,
 		.nav-actions button {
 			width: 100%;
+		}
+		.nav-links > a,
+		.nav-links .link-button {
+			display: block;
+			width: 100%;
+			text-align: left;
+			padding: 0.65rem 0.1rem;
+			border-bottom: 1px solid var(--border);
+		}
+		.mobile-label {
+			display: inline;
+		}
+		.icon-button {
+			gap: 0.4rem;
+		}
+		/* In the phone menu the dropdowns open in place instead of floating. */
+		.menu,
+		.menu.right {
+			position: static;
+			box-shadow: none;
+			border: none;
+			padding: 0 0 0 0.75rem;
+			background: none;
+		}
+		.nav-links .menu a {
+			padding: 0.55rem 0.1rem;
+			border-bottom: 1px solid var(--border);
+			border-radius: 0;
+		}
+		.nav-actions .menu a,
+		.nav-actions .menu .menu-item {
+			text-align: left;
 		}
 	}
 </style>
