@@ -53,16 +53,16 @@
 				{#if auth.isDemo}
 					<span class="tag-pill">demo mode</span>
 				{/if}
-				{#if timer.current}
+				{#if timer.open}
 					<a
 						href="/tracking"
 						class="timer-chip"
 						class:paused={timer.paused}
 						class:failed={!!timer.error}
 						onclick={closeMenu}
-						title="{timer.current.nodeTitle}{timer.paused ? ' (paused)' : ''}"
+						title="{timer.session?.NodeTitle}{timer.paused ? ' (paused)' : ''}"
 					>
-						{timer.error ? 'Tick not saved' : `${timer.remaining.toLocaleString('en-US')}s`}
+						{timer.error ? 'Timer needs you' : `${timer.remaining.toLocaleString('en-US')}s`}
 					</a>
 				{/if}
 				<a href="/logs/new" onclick={closeMenu}><button class="primary">Add log</button></a>

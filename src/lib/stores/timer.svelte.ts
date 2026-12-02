@@ -1,178 +1,167 @@
 import { browser } from '$app/environment';
-import { ticksApi } from '$lib/api/ticks';
-import type { Tick } from '$lib/types/api';
+import { trackingApi } from '$lib/api/tracking';
+import { auth } from './auth.svelte';
+import type { TrackingSession } from '$lib/types/api';
 
-// The one Tracking timer. It lives here rather than in a page so it keeps
-// counting while you move around the app, and it's saved to localStorage so a
-// reload (or a closed tab) doesn't lose it. Time is worked out from timestamps,
-// not by counting interval callbacks, so a throttled background tab stays exact.
+// The one Tracking timer. The API owns it (only one can be open, and it
+// follows you between devices); this store mirrors it and counts down locally
+// between syncs, from timestamps rather than interval callbacks so a throttled
+// background tab stays exact.
 //
-// A timer that reaches zero is recorded as a completed Tick from whatever page
-// is open; one stopped early is recorded with the seconds it actually ran.
+// The server doesn't stop a timer when its time is up; the client does. So
+// when the countdown reaches zero this records it from whatever page is open,
+// ticking the node off for today too unless that was switched off.
 
-const STORAGE_KEY = 'kc_timer';
-
-interface Running {
-	nodeId: number;
-	nodeTitle: string;
-	plannedSeconds: number;
-	note: string;
-	/** Epoch ms the timer hits zero; null while paused. */
-	endsAt: number | null;
-	/** Seconds left when paused; null while running. */
-	pausedRemaining: number | null;
-}
+const RESYNC_MS = 60_000;
 
 class TimerState {
-	current = $state<Running | null>(null);
-	/** Epoch ms, refreshed several times a second while a timer is running. */
+	session = $state<TrackingSession | null>(null);
+	/** Epoch ms when `session` was fetched; its seconds are as of then. */
+	syncedAt = $state(Date.now());
+	/** Epoch ms, refreshed several times a second while a timer is open. */
 	now = $state(Date.now());
-	saving = $state(false);
+	busy = $state(false);
 	error = $state('');
-	/** The Tick just recorded, until the next timer starts. */
-	lastSaved = $state<Tick | null>(null);
-	/** Bumps on every save or delete, so Tick lists know to reload. */
+	/** Tick the node off for today when the timer is stopped or runs out. */
+	checkInOnStop = $state(true);
+	/** The timer just recorded, until the next one starts. */
+	lastSaved = $state<TrackingSession | null>(null);
+	/** Bumps on every start, stop, cancel, tick-off or delete, so lists know to reload. */
 	version = $state(0);
 
+	#loadedFor: string | null = null;
 	#interval: ReturnType<typeof setInterval> | null = null;
+	#lastSync = 0;
 
-	constructor() {
-		if (!browser) return;
-		try {
-			const raw = localStorage.getItem(STORAGE_KEY);
-			if (raw) this.current = JSON.parse(raw) as Running;
-		} catch {
-			localStorage.removeItem(STORAGE_KEY);
-		}
-		if (this.current) this.#startTicking();
-	}
-
-	get remaining(): number {
-		const c = this.current;
-		if (!c) return 0;
-		if (c.endsAt === null) return c.pausedRemaining ?? c.plannedSeconds;
-		return Math.max(0, Math.ceil((c.endsAt - this.now) / 1000));
-	}
-
-	get elapsed(): number {
-		return this.current ? this.current.plannedSeconds - this.remaining : 0;
+	get open(): boolean {
+		return this.session !== null;
 	}
 
 	get paused(): boolean {
-		return this.current?.endsAt === null;
+		return this.session?.Status === 'Paused';
 	}
 
-	start(nodeId: number, nodeTitle: string, plannedSeconds: number, note = '') {
-		if (this.current) return;
-		this.lastSaved = null;
-		this.error = '';
-		this.now = Date.now();
-		this.#set({
-			nodeId,
-			nodeTitle,
-			plannedSeconds,
-			note,
-			endsAt: this.now + plannedSeconds * 1000,
-			pausedRemaining: null
-		});
-		this.#startTicking();
-		// Asked on a click, so the browser will show the prompt. Used to say the
-		// timer finished when the tab isn't in front.
-		if ('Notification' in window && Notification.permission === 'default') {
-			Notification.requestPermission().catch(() => {});
+	get plannedSeconds(): number {
+		return (this.session?.PlannedMinutes ?? 0) * 60;
+	}
+
+	/** Seconds since the last sync that count as focused time. */
+	#runningFor(): number {
+		return this.session?.Status === 'Running' ? Math.max(0, (this.now - this.syncedAt) / 1000) : 0;
+	}
+
+	get remaining(): number {
+		if (!this.session) return 0;
+		return Math.max(0, Math.ceil((this.session.RemainingSeconds ?? 0) - this.#runningFor()));
+	}
+
+	get elapsed(): number {
+		if (!this.session) return 0;
+		return Math.min(this.plannedSeconds, Math.floor(this.session.FocusedSeconds + this.#runningFor()));
+	}
+
+	/** Loads the open timer unless it's already loaded for this login. */
+	ensure(): Promise<void> {
+		if (!browser || !auth.token || this.#loadedFor === auth.token) return Promise.resolve();
+		return this.sync();
+	}
+
+	async sync(): Promise<void> {
+		const token = auth.token;
+		try {
+			this.#apply(await trackingApi.getTimer());
+			this.#loadedFor = token;
+		} catch {
+			// Keep whatever is shown; the next sync tries again.
 		}
+	}
+
+	async start(nodeId: number, plannedMinutes: number, note = '') {
+		await this.#run(async () => {
+			this.lastSaved = null;
+			this.#apply(await trackingApi.start({ NodeId: nodeId, PlannedMinutes: plannedMinutes, Note: note.trim() || undefined }));
+			this.version += 1;
+			// Asked on a click, so the browser shows the prompt. Used to say the
+			// timer ran out when the tab isn't in front.
+			if ('Notification' in window && Notification.permission === 'default') {
+				Notification.requestPermission().catch(() => {});
+			}
+		}, 'start the timer');
 	}
 
 	pause() {
-		const c = this.current;
-		if (!c || c.endsAt === null) return;
-		this.#set({ ...c, endsAt: null, pausedRemaining: this.remaining });
+		return this.#run(async () => this.#apply(await trackingApi.pause()), 'pause the timer');
 	}
 
 	resume() {
-		const c = this.current;
-		if (!c || c.endsAt !== null) return;
-		this.now = Date.now();
-		this.#set({ ...c, endsAt: this.now + (c.pausedRemaining ?? c.plannedSeconds) * 1000, pausedRemaining: null });
+		return this.#run(async () => this.#apply(await trackingApi.resume()), 'resume the timer');
 	}
 
-	setNote(note: string) {
-		if (this.current) this.#set({ ...this.current, note });
+	/** Records the timer with the time it ran: early, or when it runs out. */
+	stop(note?: string) {
+		return this.#run(async () => {
+			const saved = await trackingApi.stop({ Note: note, CheckIn: this.checkInOnStop });
+			this.lastSaved = saved;
+			this.#apply(null);
+			this.version += 1;
+		}, 'save the timer');
 	}
 
-	/** Ends the timer early and records the seconds it ran. Under a second isn't kept. */
-	stop() {
-		const c = this.current;
-		if (!c) return;
-		this.now = Date.now();
-		const ran = this.elapsed;
-		if (ran < 1) {
-			this.discard();
-			return;
-		}
-		this.#record(c, ran);
+	/** Throws the timer away without counting it. */
+	cancel() {
+		return this.#run(async () => {
+			await trackingApi.cancel();
+			this.#apply(null);
+			this.version += 1;
+		}, 'discard the timer');
 	}
 
-	/** Throws the timer away without recording anything. */
-	discard() {
-		this.#set(null);
-		this.error = '';
-		this.#stopTicking();
-	}
-
-	/** Tells Tick lists to reload, e.g. after one is deleted. */
+	/** Tells lists to reload, e.g. after a tick-off or a delete. */
 	changed() {
 		this.version += 1;
 	}
 
+	async #run(action: () => Promise<void>, what: string) {
+		if (this.busy) return;
+		this.busy = true;
+		this.error = '';
+		try {
+			await action();
+		} catch (err) {
+			this.error = err instanceof Error ? err.message : `Failed to ${what}.`;
+			// The server may have moved on (another device, or it was already
+			// stopped); show what it says now.
+			await this.sync();
+		} finally {
+			this.busy = false;
+		}
+	}
+
+	#apply(session: TrackingSession | null) {
+		this.session = session;
+		this.syncedAt = Date.now();
+		this.now = this.syncedAt;
+		this.#lastSync = this.syncedAt;
+		if (session) this.#startTicking();
+		else this.#stopTicking();
+	}
+
 	#tick = () => {
 		this.now = Date.now();
-		const c = this.current;
-		if (c && c.endsAt !== null && this.remaining <= 0 && !this.saving) {
-			this.#chime();
-			this.#record(c, c.plannedSeconds);
+		const s = this.session;
+		if (!s) return;
+		if (s.Status === 'Running' && this.remaining <= 0 && !this.busy && !this.error) {
+			this.#chime(s.NodeTitle);
+			this.stop();
+		} else if (this.now - this.#lastSync > RESYNC_MS && !this.busy) {
+			this.#lastSync = this.now;
+			this.sync();
 		}
 	};
-
-	async #record(c: Running, actualSeconds: number) {
-		this.saving = true;
-		this.error = '';
-		// Freeze it while saving, so a failed save can be retried as it was.
-		this.#set({ ...c, endsAt: null, pausedRemaining: c.plannedSeconds - actualSeconds });
-		try {
-			this.lastSaved = await ticksApi.create({
-				NodeId: c.nodeId,
-				PlannedSeconds: c.plannedSeconds,
-				ActualSeconds: actualSeconds,
-				Note: c.note.trim() || undefined
-			});
-			this.#set(null);
-			this.#stopTicking();
-			this.version += 1;
-		} catch (err) {
-			this.error = err instanceof Error ? err.message : 'Failed to save the Tick.';
-		} finally {
-			this.saving = false;
-		}
-	}
-
-	/** After a failed save: try recording the frozen timer again. */
-	retry() {
-		const c = this.current;
-		if (c && !this.saving) this.#record(c, c.plannedSeconds - (c.pausedRemaining ?? 0));
-	}
-
-	#set(next: Running | null) {
-		this.current = next;
-		if (!browser) return;
-		if (next) localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
-		else localStorage.removeItem(STORAGE_KEY);
-	}
 
 	#startTicking() {
 		if (!browser || this.#interval) return;
 		this.#interval = setInterval(this.#tick, 250);
-		this.#tick();
 	}
 
 	#stopTicking() {
@@ -180,9 +169,7 @@ class TimerState {
 		this.#interval = null;
 	}
 
-	#chime() {
-		if (!browser) return;
-		const title = this.current?.nodeTitle ?? 'Timer';
+	#chime(title: string) {
 		try {
 			const ctx = new AudioContext();
 			[0, 0.25, 0.5].forEach((at) => {
@@ -199,9 +186,16 @@ class TimerState {
 			// No audio (autoplay rules, old browser): the page still shows it's done.
 		}
 		if ('Notification' in window && Notification.permission === 'granted' && document.hidden) {
-			new Notification('Tick complete', { body: title });
+			new Notification('Timer done', { body: title });
 		}
 	}
 }
 
 export const timer = new TimerState();
+
+// Catch up as soon as the tab comes back, rather than waiting for the next resync.
+if (browser) {
+	document.addEventListener('visibilitychange', () => {
+		if (!document.hidden && auth.token) timer.sync();
+	});
+}

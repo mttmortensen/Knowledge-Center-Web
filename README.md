@@ -36,16 +36,18 @@ Entry syntax:
 
 ## Tracking
 
-`/tracking` runs countdown timers against a Knowledge Node, counted in seconds (a
-5 minute timer is 300s). Each recorded timer is a **Tick**: one that runs to zero is
-Completed, one stopped early keeps the seconds it ran. Start from the presets (5-60
-minutes in steps of 5), a custom length, or the Tracking section on a node's page.
+`/tracking` runs focus timers against a Knowledge Node, counted down in seconds (a
+5 minute timer is 300s), on the API's `/api/tracking`. Start from the presets (5-60
+minutes in steps of 5), a custom length (whole minutes, 1-240), or the Tracking
+section on a node's page. A **Tick** is a node ticked off for a day: from the node's
+page, or when a timer is saved.
 
-One timer runs at a time. It lives in `src/lib/stores/timer.svelte.ts`, is kept in
-`localStorage` so it survives reloads and navigation, shows in the nav and tab title,
-and saves itself from whatever page is open when it hits zero. Ticks appear in the
-node tables' Tracking column, the node's details, the dashboard and season stats
-(shown there, but not added to Score or Focus share).
+The API owns the one open timer, so it follows you between devices.
+`src/lib/stores/timer.svelte.ts` mirrors it, counts down locally between syncs, shows
+it in the nav and tab title, and stops it (saving it) from whatever page is open when
+it reaches zero; the server doesn't stop it by itself. Timers show in the node
+tables' Tracking column, the node's details, the dashboard (worked out from the
+tracking endpoints, as `/api/stats` doesn't carry them) and season stats.
 
 ## Building
 

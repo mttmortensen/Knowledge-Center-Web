@@ -9,7 +9,9 @@
 	import SeasonStrip from '$lib/components/seasons/SeasonStrip.svelte';
 	import NoSeasonCard from '$lib/components/seasons/NoSeasonCard.svelte';
 	import { currentSeason } from '$lib/stores/season.svelte';
-	import { formatSeconds, humanDuration } from '$lib/tracking/format';
+	import { trackingApi } from '$lib/api/tracking';
+	import { dayStreaks, formatSeconds, humanDuration, todayKey } from '$lib/tracking/format';
+	import type { CtpDayCount, TrackingCheckIn, TrackingSession } from '$lib/types/api';
 
 	let stats = $state<Stats | null>(null);
 	let loading = $state(true);
@@ -46,6 +48,7 @@
 	onMount(() => {
 		load();
 		loadRecentActions();
+		loadTracking();
 		// A failed season fetch just leaves the season card out.
 		currentSeason.ensure().catch(() => {});
 	});
@@ -55,7 +58,37 @@
 	let mostActionsInOneDay = $derived(
 		Math.max(0, ...(stats?.ActionsByDay ?? []).map((d) => d.Count))
 	);
-	let mostTicksInOneDay = $derived(Math.max(0, ...(stats?.TicksByDay ?? []).map((d) => d.Count)));
+
+	// Tracking isn't in /stats, so the dashboard works it out from the timers
+	// and tick-offs. A failure just leaves the Tracking card at zero.
+	let timers = $state<TrackingSession[]>([]);
+	let tickOffs = $state<TrackingCheckIn[]>([]);
+
+	async function loadTracking() {
+		const since = new Date();
+		since.setDate(since.getDate() - 371);
+		try {
+			[timers, tickOffs] = await Promise.all([
+				trackingApi.getSessions({ status: 'Completed', limit: 500 }),
+				trackingApi.getCheckIns({ from: todayKey(since) })
+			]);
+		} catch {
+			timers = [];
+			tickOffs = [];
+		}
+	}
+
+	const trackedSeconds = $derived(timers.reduce((sum, t) => sum + t.FocusedSeconds, 0));
+	const ticksByDay = $derived.by((): CtpDayCount[] => {
+		const counts = new Map<string, number>();
+		for (const c of tickOffs) counts.set(c.Day.slice(0, 10), (counts.get(c.Day.slice(0, 10)) ?? 0) + 1);
+		return [...counts].map(([day, count]) => ({ Date: `${day}T00:00:00`, Count: count }));
+	});
+	const tickStreak = $derived(dayStreaks(ticksByDay.map((d) => d.Date.slice(0, 10))));
+	const lastTickDay = $derived(
+		ticksByDay.length ? ticksByDay.map((d) => d.Date).sort().at(-1)! : null
+	);
+	let mostTicksInOneDay = $derived(Math.max(0, ...ticksByDay.map((d) => d.Count)));
 </script>
 
 <div class="dashboard">
@@ -87,12 +120,10 @@
 			</a>
 			<a class="card card-link stat-card" href="/tracking">
 				<span class="stat-label muted">Tracked</span>
-				<span class="stat-value">{formatSeconds(stats.Ticks?.TotalSeconds ?? 0)}</span>
+				<span class="stat-value">{formatSeconds(trackedSeconds)}</span>
 				<span class="muted"
-					>{stats.Ticks?.Total ?? 0}
-					{(stats.Ticks?.Total ?? 0) === 1 ? 'Tick' : 'Ticks'} · {humanDuration(
-						stats.Ticks?.TotalSeconds ?? 0
-					)}</span
+					>{timers.length}
+					{timers.length === 1 ? 'timer' : 'timers'} · {humanDuration(trackedSeconds)}</span
 				>
 			</a>
 			<a
@@ -143,17 +174,17 @@
 				<div class="card heatmap-card">
 					<div class="row-between">
 						<h2>Tracking</h2>
-						<a href="/tracking">Start a Tick</a>
+						<a href="/tracking">Start a timer</a>
 					</div>
 					<StreakStat
-						currentStreak={stats.TickStreak?.CurrentStreak ?? 0}
-						longestStreak={stats.TickStreak?.LongestStreak ?? 0}
-						lastEntryDate={stats.TickStreak?.LastEntryDate ?? null}
+						currentStreak={tickStreak.current}
+						longestStreak={tickStreak.longest}
+						lastEntryDate={lastTickDay}
 						label="Tick"
 						mostInOneDay={mostTicksInOneDay}
 						mostInOneDayLabel="most Ticks in one day"
 					/>
-					<ContributionCalendar data={stats.TicksByDay ?? []} singular="Tick" plural="Ticks" variant="tick" />
+					<ContributionCalendar data={ticksByDay} singular="Tick" plural="Ticks" variant="tick" />
 				</div>
 			</div>
 

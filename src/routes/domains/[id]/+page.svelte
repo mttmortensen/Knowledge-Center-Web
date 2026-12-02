@@ -7,8 +7,8 @@
 	import { logEntriesApi } from '$lib/api/logEntries';
 	import { actionsApi } from '$lib/api/actions';
 	import { learnApi } from '$lib/api/learn';
-	import { ticksApi } from '$lib/api/ticks';
-	import { tickTotalsByNode } from '$lib/tracking/format';
+	import { trackingApi } from '$lib/api/tracking';
+	import { focusTotalsByNode } from '$lib/tracking/format';
 	import type { DomainWithKNs, LearnSession } from '$lib/types/api';
 	import { auth } from '$lib/stores/auth.svelte';
 	import { DemoForbiddenError } from '$lib/api/client';
@@ -87,14 +87,15 @@
 		loading = true;
 		error = '';
 		try {
-			const [domainResult, logs, openActions, completedActions, learnSessions, ticks] = await Promise.all([
+			const [domainResult, logs, openActions, completedActions, learnSessions, timers] = await Promise.all([
 				domainsApi.getById(domainId),
 				logEntriesApi.getAll(),
 				actionsApi.getAllOpen(),
 				actionsApi.getAllCompleted(),
 				// A Learn failure shouldn't blank the table; the column just reads 0.
 				learnApi.getSessions().catch(() => []),
-				ticksApi.getAll().catch(() => [])
+				// Same for Tracking: the column just reads 0.
+				trackingApi.getSessions({ status: 'Completed', limit: 500 }).catch(() => [])
 			]);
 			domain = domainResult;
 			// Demo mode's GET-by-id returns a bare Domain (no KnowledgeNodes array),
@@ -112,7 +113,7 @@
 				learnSessions.filter((s) => s.NodeId !== null),
 				(s) => s.NodeId as number
 			);
-			tickTotals = tickTotalsByNode(ticks);
+			tickTotals = focusTotalsByNode(timers);
 
 			const nodeIds = new Set(domain.KnowledgeNodes.map((node) => node.Id));
 			logTotal = logs.filter((log) => nodeIds.has(log.NodeId)).length;

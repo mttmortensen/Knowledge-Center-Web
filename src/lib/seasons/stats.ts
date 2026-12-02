@@ -29,8 +29,7 @@ export function idleFocusDomains(stats: SeasonStats): SeasonDomainStats[] {
 /** The season's most-worked node, when it sits in a domain that wasn't in the season. */
 export function outsideTopNode(stats: SeasonStats): SeasonNodeStats | null {
 	const top = stats.TopKnowledgeNodes[0];
-	// Ticks list a node without scoring it, so a zero score isn't "most-worked".
-	return top && top.Score > 0 && top.Role === 'Outside' ? top : null;
+	return top && top.Role === 'Outside' ? top : null;
 }
 
 /** What each column of the season's node table sorts on. Role runs Focus, Passive, Outside. */
@@ -46,8 +45,6 @@ export function nodeSortValue(node: SeasonNodeStats, key: string): SortValue {
 			return node.ActionsCompleted;
 		case 'learn':
 			return node.LearnEntries;
-		case 'ticks':
-			return node.TrackedSeconds ?? 0;
 		default:
 			return node.Score;
 	}

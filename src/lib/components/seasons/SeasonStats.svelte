@@ -15,6 +15,10 @@
 	const maxScore = $derived(Math.max(0, ...stats.ByDomain.map((d) => d.Score)));
 	const drift = $derived(outsideTopNode(stats));
 
+	// Focus timers and tick-offs; missing from seasons that ended before Tracking.
+	const tracking = $derived(stats.Tracking);
+	const focusSeconds = $derived((tracking?.FocusMinutes ?? 0) * 60);
+
 	const NODES_PAGE_SIZE = 10;
 	let nodeSort = $state<SortState>({ key: 'score', dir: 'desc' });
 	let nodePage = $state(1);
@@ -42,8 +46,7 @@
 			d.Logs && `${d.Logs} ${d.Logs === 1 ? 'log' : 'logs'}`,
 			d.ActionsCompleted && `${d.ActionsCompleted} done`,
 			d.LearnEntries && `${d.LearnEntries} learn`,
-			d.ActionsCreated && `${d.ActionsCreated} created`,
-			d.Ticks && `${d.Ticks} ${d.Ticks === 1 ? 'Tick' : 'Ticks'}`
+			d.ActionsCreated && `${d.ActionsCreated} created`
 		].filter(Boolean);
 		return parts.length ? parts.join(' · ') : 'No activity';
 	}
@@ -75,13 +78,12 @@
 			{stats.Totals.LearnSessions === 1 ? 'session' : 'sessions'}</span
 		>
 	</div>
-	<a class="kpi tracking" href="/tracking">
-		<span class="kpi-value">{formatSeconds(stats.Totals.TrackedSeconds ?? 0)}</span>
+	<a class="kpi tracking" href="#season-tracking">
+		<span class="kpi-value">{formatSeconds(focusSeconds)}</span>
 		<span class="muted"
-			>Tracking · {stats.Totals.Ticks ?? 0}
-			{(stats.Totals.Ticks ?? 0) === 1 ? 'Tick' : 'Ticks'}{(stats.Totals.TrackedSeconds ?? 0) > 0
-				? ` · ${humanDuration(stats.Totals.TrackedSeconds ?? 0)}`
-				: ''}</span
+			>Tracking · {tracking?.CheckIns ?? 0}
+			{(tracking?.CheckIns ?? 0) === 1 ? 'Tick' : 'Ticks'} · {tracking?.FocusSessions ?? 0}
+			{(tracking?.FocusSessions ?? 0) === 1 ? 'timer' : 'timers'}</span
 		>
 	</a>
 </div>
@@ -126,11 +128,7 @@
 					<div class="bar-track">
 						{#if d.Score === 0}
 							<span class="zero"
-								>{d.Ticks
-									? 'Only Ticks so far, nothing scored'
-									: d.Role === 'Focus'
-										? `Nothing yet in ${daysElapsed} days`
-										: 'No activity'}</span
+								>{d.Role === 'Focus' ? `Nothing yet in ${daysElapsed} days` : 'No activity'}</span
 							>
 						{:else}
 							<span class="seg logs" style:width="{seg.logs}%"></span>
@@ -152,7 +150,7 @@
 	<div class="card stack">
 		<h3>Knowledge Nodes</h3>
 		{#if stats.TopKnowledgeNodes.length === 0}
-			<p class="muted">No scored work or Ticks yet.</p>
+			<p class="muted">No scored work yet.</p>
 		{:else}
 			<div class="scroll-x">
 				<table class="nodes">
@@ -173,9 +171,6 @@
 							<th aria-sort={ariaSort(nodeSort, 'learn')}>
 								<SortHeader label="Learn" sortKey="learn" dir="desc" align="right" bind:sort={nodeSort} />
 							</th>
-							<th aria-sort={ariaSort(nodeSort, 'ticks')}>
-								<SortHeader label="Tracking" sortKey="ticks" dir="desc" align="right" bind:sort={nodeSort} />
-							</th>
 							<th aria-sort={ariaSort(nodeSort, 'score')}>
 								<SortHeader label="Score" sortKey="score" dir="desc" align="right" bind:sort={nodeSort} />
 							</th>
@@ -189,9 +184,6 @@
 								<td class="n">{n.Logs}</td>
 								<td class="n">{n.ActionsCompleted}</td>
 								<td class="n">{n.LearnEntries}</td>
-								<td class="n" title={n.Ticks ? `${n.Ticks} Ticks · ${humanDuration(n.TrackedSeconds ?? 0)}` : undefined}
-									>{formatSeconds(n.TrackedSeconds ?? 0)}</td
-								>
 								<td class="n"><b>{n.Score}</b></td>
 							</tr>
 						{/each}
@@ -214,6 +206,46 @@
 	</div>
 </div>
 
+
+{#if tracking && tracking.Nodes.length > 0}
+	<div class="card stack" id="season-tracking">
+		<div class="row-between">
+			<h3>Tracking</h3>
+			<span class="muted small"
+				>{formatSeconds(focusSeconds)} focused{focusSeconds ? ` (${humanDuration(focusSeconds)})` : ''} · {tracking.FocusMinutesShare}%
+				on Focus domains · {tracking.TrackedDays} tracked {tracking.TrackedDays === 1 ? 'day' : 'days'}</span
+			>
+		</div>
+		<div class="scroll-x">
+			<table class="nodes">
+				<thead>
+					<tr>
+						<th><span class="th">Node</span></th>
+						<th><span class="th">Role</span></th>
+						<th class="n"><span class="th">Ticks</span></th>
+						<th class="n"><span class="th">Consistency</span></th>
+						<th class="n"><span class="th">Streak</span></th>
+						<th class="n"><span class="th">Timers</span></th>
+						<th class="n"><span class="th">Focused</span></th>
+					</tr>
+				</thead>
+				<tbody>
+					{#each tracking.Nodes as t (t.NodeId)}
+						<tr>
+							<td><a href="/nodes/{t.NodeId}">{t.NodeTitle}</a></td>
+							<td>{#if t.Role}<RolePill role={t.Role} />{/if}</td>
+							<td class="n">{t.CheckInDays}</td>
+							<td class="n">{Math.round(t.Consistency)}%</td>
+							<td class="n">{t.CurrentStreak}<span class="of"> / {t.LongestStreak}</span></td>
+							<td class="n">{t.FocusSessions}</td>
+							<td class="n" title={humanDuration(t.FocusMinutes * 60)}><b>{formatSeconds(t.FocusMinutes * 60)}</b></td>
+						</tr>
+					{/each}
+				</tbody>
+			</table>
+		</div>
+	</div>
+{/if}
 <style>
 	h3 {
 		margin: 0;
@@ -398,6 +430,13 @@
 	}
 	.nodes .n {
 		text-align: right;
+	}
+	.nodes .th {
+		display: block;
+		padding: 0.35rem 0.5rem;
+	}
+	.small {
+		font-size: 0.8rem;
 	}
 
 	@media (max-width: 760px) {

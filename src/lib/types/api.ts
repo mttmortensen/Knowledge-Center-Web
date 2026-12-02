@@ -51,6 +51,8 @@ export interface KnowledgeNode {
 
 export interface KnowledgeNodeWithLogs extends KnowledgeNode {
 	Logs: LogEntryInline[];
+	/** Tracking meta data. Missing in demo mode's node payload. */
+	Ticks?: KnowledgeNodeTicks;
 }
 
 export interface KnowledgeNodeUpdateInput {
@@ -187,40 +189,90 @@ export interface Stats {
 	CtpByDay: CtpDayCount[];
 	ActionsByDay: CtpDayCount[];
 	TopTags: TagCount[];
-	/** Tracking. Optional until every API it talks to has shipped Ticks. */
-	Ticks?: TickStats;
-	TickStreak?: LogStreak;
-	TicksByDay?: CtpDayCount[];
 }
 
 // === Tracking ===
-// A Tick is one countdown timer run against a Knowledge Node. Completed means
-// it ran to zero; otherwise it was stopped early after ActualSeconds.
+// Focus timers (pomodoro style) run against a Knowledge Node, and daily
+// tick-offs: a node ticked off for a day. On a node, "Ticks" counts tick-off days.
 
-export interface Tick {
-	TickId: number;
+export type TrackingSessionStatus = 'Running' | 'Paused' | 'Completed' | 'Cancelled';
+
+/** One focus timer. FocusedSeconds/RemainingSeconds are live while it's open. */
+export interface TrackingSession {
+	SessionId: number;
 	NodeId: number;
 	NodeTitle: string;
 	DomainId: number;
 	DomainName: string;
-	PlannedSeconds: number;
-	ActualSeconds: number;
-	Completed: boolean;
+	Status: TrackingSessionStatus;
+	PlannedMinutes: number;
+	StartedAt: string;
+	PausedAt: string | null;
+	PausedSeconds: number;
+	EndedAt: string | null;
+	FocusedSeconds: number;
 	Note: string | null;
-	EndedAt: string;
+	/** Open sessions only: seconds left of PlannedMinutes, 0 once it's up. */
+	RemainingSeconds: number | null;
+	IsPlannedTimeUp: boolean;
 }
 
-export interface TickCreateInput {
+export interface TrackingCheckIn {
 	NodeId: number;
-	PlannedSeconds: number;
-	ActualSeconds: number;
-	Note?: string;
+	NodeTitle: string;
+	DomainId: number;
+	DomainName: string;
+	/** yyyy-MM-dd */
+	Day: string;
+	Note: string | null;
+	CreatedAt: string;
 }
 
-export interface TickStats {
-	Total: number;
-	Completed: number;
-	TotalSeconds: number;
+/** All-time tracking on a node, from GET /knowledge-nodes/{id}. */
+export interface KnowledgeNodeTicks {
+	/** Days the node was ticked off. */
+	Ticks: number;
+	TickedToday: boolean;
+	LastTick: string | null;
+	CurrentStreak: number;
+	LongestStreak: number;
+	/** Completed focus timers. */
+	FocusSessions: number;
+	FocusMinutes: number;
+	TimerOpen: boolean;
+}
+
+export interface TrackingNodeSummary {
+	NodeId: number;
+	NodeTitle: string;
+	DomainId: number;
+	DomainName: string;
+	/** In a season: Focus, Passive or Outside. */
+	Role: SeasonStatsRole | null;
+	From: string;
+	To: string;
+	DaysInRange: number;
+	CheckInDays: number;
+	/** 0-100: share of DaysInRange the node was ticked off. */
+	Consistency: number;
+	CheckInDates: string[];
+	LastCheckIn: string | null;
+	CurrentStreak: number;
+	LongestStreak: number;
+	FocusSessions: number;
+	FocusMinutes: number;
+	LastFocusAt: string | null;
+	Sessions: TrackingSession[] | null;
+}
+
+export interface SeasonTracking {
+	CheckIns: number;
+	FocusSessions: number;
+	FocusMinutes: number;
+	TrackedDays: number;
+	/** 0-100: share of focus minutes spent on nodes in Focus domains. */
+	FocusMinutesShare: number;
+	Nodes: TrackingNodeSummary[];
 }
 
 // === Learn ===
@@ -333,9 +385,6 @@ export interface SeasonActivityTotals {
 	ActionsCompleted: number;
 	LearnSessions: number;
 	LearnEntries: number;
-	/** Missing from seasons that ended before Tracking existed. */
-	Ticks?: number;
-	TrackedSeconds?: number;
 }
 
 export interface SeasonDomainStats {
@@ -346,9 +395,6 @@ export interface SeasonDomainStats {
 	ActionsCreated: number;
 	ActionsCompleted: number;
 	LearnEntries: number;
-	/** Tracking: shown, not scored. Missing from seasons that ended before it existed. */
-	Ticks?: number;
-	TrackedSeconds?: number;
 	/** Logs + completed actions + Learn entries. */
 	Score: number;
 }
@@ -370,6 +416,8 @@ export interface SeasonStats {
 	/** Every node with scored work, highest score first. */
 	TopKnowledgeNodes: SeasonNodeStats[];
 	UnfiledLearnEntries: number;
+	/** Missing from seasons that ended before Tracking existed. */
+	Tracking?: SeasonTracking;
 }
 
 export interface SeasonDetails extends Season {

@@ -70,7 +70,7 @@
 		actionCounts: Map<number, number>;
 		/** Learn sessions linked to each node. */
 		learnCounts: Map<number, number>;
-		/** Ticks and tracked seconds per node. */
+		/** Completed focus timers and their seconds per node. */
 		tickTotals?: TickTotals;
 		sort?: SortState;
 	} = $props();
@@ -139,8 +139,8 @@
 						class="col-count muted"
 						data-label="Tracking"
 						title={tickTotals.get(node.Id)
-							? `${tickTotals.get(node.Id)!.count} Ticks · ${humanDuration(tickTotals.get(node.Id)!.seconds)}`
-							: 'No Ticks yet'}
+							? `${tickTotals.get(node.Id)!.count} timers · ${humanDuration(tickTotals.get(node.Id)!.seconds)}`
+							: 'No timers yet'}
 					>
 						{#if tickTotals.get(node.Id)}
 							{formatSeconds(tickTotals.get(node.Id)!.seconds)}

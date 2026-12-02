@@ -80,16 +80,6 @@ describe('stats', () => {
 		expect(outsideTopNode(spring)).toBeNull();
 	});
 
-	it("doesn't call a node with only Ticks the most-worked one", () => {
-		const ticksOnly = {
-			...spring,
-			TopKnowledgeNodes: [
-				{ ...spring.ByDomain[3], Logs: 0, Score: 0, Ticks: 2, TrackedSeconds: 600, NodeId: 14, Title: 'Timer' }
-			]
-		};
-		expect(outsideTopNode(ticksOnly)).toBeNull();
-	});
-
 	it('formats date-only strings without shifting the day', () => {
 		expect(formatDay('2026-12-02')).toBe('Dec 2');
 		expect(formatDay('2027-01-31', true)).toBe('Jan 31, 2027');

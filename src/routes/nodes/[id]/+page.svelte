@@ -7,11 +7,11 @@
 	import { actionsApi } from '$lib/api/actions';
 	import { learnApi } from '$lib/api/learn';
 	import { domainsApi } from '$lib/api/domains';
-	import { ticksApi } from '$lib/api/ticks';
+	import { trackingApi } from '$lib/api/tracking';
 	import { timer } from '$lib/stores/timer.svelte';
 	import { formatSeconds, humanDuration } from '$lib/tracking/format';
-	import TickTimer from '$lib/components/tracking/TickTimer.svelte';
-	import TickTable from '$lib/components/tracking/TickTable.svelte';
+	import TrackingTimer from '$lib/components/tracking/TrackingTimer.svelte';
+	import TimerHistory from '$lib/components/tracking/TimerHistory.svelte';
 	import LogTable, { defaultLogSort, sortLogs } from '$lib/components/LogTable.svelte';
 	import ActionTable, { openFirstActionSort, sortActions } from '$lib/components/ActionTable.svelte';
 	import MetaPanel, { type MetaRow } from '$lib/components/MetaPanel.svelte';
@@ -23,7 +23,8 @@
 		LogEntry,
 		ActionItem,
 		LearnSession,
-		Tick
+		KnowledgeNodeTicks,
+		TrackingSession
 	} from '$lib/types/api';
 	import { auth } from '$lib/stores/auth.svelte';
 	import { DemoForbiddenError } from '$lib/api/client';
@@ -35,8 +36,13 @@
 	let logs = $state<LogEntry[]>([]);
 	let actions = $state<ActionItem[]>([]);
 	let learnSessions = $state<LearnSession[]>([]);
-	let ticks = $state<Tick[]>([]);
-	const trackedSeconds = $derived(ticks.reduce((sum, t) => sum + t.ActualSeconds, 0));
+	// Completed focus timers on this node, and its tick-off totals (days ticked
+	// off, streaks). Both reload whenever a timer or tick-off changes.
+	let timers = $state<TrackingSession[]>([]);
+	let nodeTicks = $state<KnowledgeNodeTicks | null>(null);
+	let tickBusy = $state(false);
+	let tickError = $state('');
+	const trackedSeconds = $derived(timers.reduce((sum, t) => sum + t.FocusedSeconds, 0));
 	let loading = $state(true);
 	let error = $state('');
 
@@ -46,7 +52,7 @@
 	let trackingExpanded = $state(true);
 	// The timer form stays tucked away until asked for, unless this node's timer is running.
 	let showTimer = $state(false);
-	const timerRunningHere = $derived(timer.current?.nodeId === nodeId);
+	const timerRunningHere = $derived(timer.session?.NodeId === nodeId);
 
 	const PAGE_SIZE = 6;
 	let logsPage = $state(1);
@@ -130,7 +136,13 @@
 			{ label: 'Learn', value: learnSummary(learnSessions) },
 			{
 				label: 'Ticks',
-				value: `${ticks.length} · ${formatSeconds(trackedSeconds)}${trackedSeconds >= 60 ? ` (${humanDuration(trackedSeconds)})` : ''}`
+				value: nodeTicks
+					? `${nodeTicks.Ticks} ${nodeTicks.Ticks === 1 ? 'day' : 'days'} ticked off · streak ${nodeTicks.CurrentStreak} (best ${nodeTicks.LongestStreak})`
+					: '0 days ticked off'
+			},
+			{
+				label: 'Focus timers',
+				value: `${timers.length} · ${formatSeconds(trackedSeconds)}${trackedSeconds >= 60 ? ` (${humanDuration(trackedSeconds)})` : ''}`
 			},
 			{ label: 'Node ID', value: `#${node.Id}` }
 		];
@@ -193,18 +205,33 @@
 
 	onMount(load);
 
-	// Ticks load on their own, and again whenever one is saved or deleted.
-	async function loadTicks(id: number) {
+	// Tracking loads on its own, and again whenever a timer or tick-off changes.
+	async function loadTracking(id: number) {
+		const [sessions, details] = await Promise.all([
+			trackingApi.getSessions({ nodeId: id, status: 'Completed', limit: 500 }).catch(() => []),
+			knowledgeNodesApi.getById(id).catch(() => null)
+		]);
+		timers = sessions;
+		nodeTicks = details?.Ticks ?? null;
+	}
+
+	async function toggleTickToday() {
+		tickBusy = true;
+		tickError = '';
 		try {
-			ticks = await ticksApi.getAll(id);
-		} catch {
-			ticks = [];
+			if (nodeTicks?.TickedToday) await trackingApi.uncheck(nodeId);
+			else await trackingApi.checkIn(nodeId);
+			timer.changed();
+		} catch (err) {
+			tickError = err instanceof Error ? err.message : 'Failed to update today’s tick.';
+		} finally {
+			tickBusy = false;
 		}
 	}
 
 	$effect(() => {
 		timer.version;
-		loadTicks(nodeId);
+		loadTracking(nodeId);
 	});
 
 	async function saveEdit(event: SubmitEvent) {
@@ -488,30 +515,43 @@
 					<span class="chevron" class:collapsed={!trackingExpanded}>▾</span>
 					<h2>Tracking</h2>
 				</button>
-				{#if !showTimer && !timerRunningHere}
+				<div class="row">
 					<button
-						class="primary"
-						onclick={() => {
-							showTimer = true;
-							trackingExpanded = true;
-						}}>Start a Tick</button
+						class:ticked={nodeTicks?.TickedToday}
+						onclick={toggleTickToday}
+						disabled={tickBusy || auth.isDemo || node.IsArchived}
+						title={nodeTicks?.TickedToday ? 'Click to untick today' : 'Mark this node as worked on today'}
 					>
-				{/if}
+						{nodeTicks?.TickedToday ? '✓ Ticked off today' : 'Tick off today'}
+					</button>
+					{#if !showTimer && !timerRunningHere}
+						<button
+							class="primary"
+							onclick={() => {
+								showTimer = true;
+								trackingExpanded = true;
+							}}>Start a timer</button
+						>
+					{/if}
+				</div>
 			</div>
 
 			{#if trackingExpanded}
 				{#if showTimer || timerRunningHere}
 					<div class="card timer-card">
-						<TickTimer node={{ Id: node.Id, Title: node.Title }} />
-						{#if !timer.current}
+						<TrackingTimer node={{ Id: node.Id, Title: node.Title }} />
+						{#if !timer.open}
 							<button class="link" onclick={() => (showTimer = false)}>Close</button>
 						{/if}
 					</div>
 				{/if}
-				{#if ticks.length === 0}
-					<div class="empty-state">No Ticks yet.</div>
+				{#if tickError}
+					<div class="error-banner">{tickError}</div>
+				{/if}
+				{#if timers.length === 0}
+					<div class="empty-state">No timers yet.</div>
 				{:else}
-					<TickTable {ticks} pageSize={PAGE_SIZE} />
+					<TimerHistory sessions={timers} pageSize={PAGE_SIZE} />
 				{/if}
 			{/if}
 		</section>
@@ -565,6 +605,10 @@
 	}
 	.learn-session .muted {
 		margin-top: 0.3rem;
+	}
+	button.ticked {
+		color: var(--success);
+		border-color: var(--success);
 	}
 	.timer-card {
 		margin-top: 1rem;

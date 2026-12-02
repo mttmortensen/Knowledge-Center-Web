@@ -1,11 +1,11 @@
-// Tracking counts in seconds: a 5 minute timer is a 300 second timer. These
+// Tracking counts down in seconds: a 5 minute timer is a 300 second timer. These
 // helpers keep seconds as the headline number and add a readable length beside it.
 
 /** Quick-start presets, in minutes: 5 to 60 in steps of 5. */
 export const PRESET_MINUTES = Array.from({ length: 12 }, (_, i) => (i + 1) * 5);
 
-/** The API's ceiling for one timer (a day). */
-export const MAX_SECONDS = 86_400;
+/** The API takes whole minutes, 1 to 240. */
+export const MAX_MINUTES = 240;
 
 /** "1,500s" */
 export function formatSeconds(seconds: number): string {
@@ -23,23 +23,54 @@ export function humanDuration(seconds: number): string {
 	return `${s}s`;
 }
 
-/** Seconds for a custom timer, or null when the input isn't a usable length. */
-export function customSeconds(amount: number, unit: 'min' | 'sec'): number | null {
-	if (!Number.isFinite(amount) || amount <= 0) return null;
-	const seconds = Math.round(unit === 'min' ? amount * 60 : amount);
-	return seconds >= 1 && seconds <= MAX_SECONDS ? seconds : null;
+/** Minutes for a custom timer, or null unless it's a whole number from 1 to 240. */
+export function customMinutes(amount: number | null | undefined): number | null {
+	if (amount == null || !Number.isInteger(amount)) return null;
+	return amount >= 1 && amount <= MAX_MINUTES ? amount : null;
 }
 
-/** Tick counts per node, for the node tables' Tracking column. */
-export function tickTotalsByNode(
-	ticks: { NodeId: number; ActualSeconds: number }[]
+/** Completed timers and their focused seconds per node, for the node tables. */
+export function focusTotalsByNode(
+	sessions: { NodeId: number; FocusedSeconds: number }[]
 ): Map<number, { count: number; seconds: number }> {
 	const totals = new Map<number, { count: number; seconds: number }>();
-	for (const tick of ticks) {
-		const t = totals.get(tick.NodeId) ?? { count: 0, seconds: 0 };
+	for (const s of sessions) {
+		const t = totals.get(s.NodeId) ?? { count: 0, seconds: 0 };
 		t.count += 1;
-		t.seconds += tick.ActualSeconds;
-		totals.set(tick.NodeId, t);
+		t.seconds += s.FocusedSeconds;
+		totals.set(s.NodeId, t);
 	}
 	return totals;
+}
+
+/** Today in the browser's calendar, as yyyy-MM-dd. */
+export function todayKey(date = new Date()): string {
+	return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+}
+
+/**
+ * Current and longest run of consecutive days in a set of yyyy-MM-dd days. A
+ * streak still counts through yesterday when today isn't ticked yet.
+ */
+export function dayStreaks(days: string[], today = todayKey()): { current: number; longest: number } {
+	const set = new Set(days);
+	const toMs = (key: string) => Date.UTC(+key.slice(0, 4), +key.slice(5, 7) - 1, +key.slice(8, 10));
+	const DAY = 86_400_000;
+	const sorted = [...set].map(toMs).sort((a, b) => a - b);
+
+	let longest = 0;
+	let run = 0;
+	for (let i = 0; i < sorted.length; i++) {
+		run = i > 0 && sorted[i] - sorted[i - 1] === DAY ? run + 1 : 1;
+		longest = Math.max(longest, run);
+	}
+
+	let cursor = set.has(today) ? toMs(today) : toMs(today) - DAY;
+	let current = 0;
+	const keys = new Set(sorted);
+	while (keys.has(cursor)) {
+		current++;
+		cursor -= DAY;
+	}
+	return { current, longest };
 }

@@ -5,8 +5,8 @@
 	import { logEntriesApi } from '$lib/api/logEntries';
 	import { actionsApi } from '$lib/api/actions';
 	import { learnApi } from '$lib/api/learn';
-	import { ticksApi } from '$lib/api/ticks';
-	import { tickTotalsByNode } from '$lib/tracking/format';
+	import { trackingApi } from '$lib/api/tracking';
+	import { focusTotalsByNode } from '$lib/tracking/format';
 	import type { Domain, KnowledgeNode } from '$lib/types/api';
 	import KnowledgeNodeTable, { type TickTotals } from '$lib/components/KnowledgeNodeTable.svelte';
 	import FilterBar from '$lib/components/FilterBar.svelte';
@@ -104,7 +104,7 @@
 		loading = true;
 		error = '';
 		try {
-			const [domainsResult, nodesResult, logs, openActions, completedActions, learnSessions, ticks] = await Promise.all([
+			const [domainsResult, nodesResult, logs, openActions, completedActions, learnSessions, timers] = await Promise.all([
 				// Archived nodes can sit in active or archived domains, so group by all of them.
 				domainsApi.getAll(true),
 				knowledgeNodesApi.getAll(true),
@@ -113,7 +113,8 @@
 				actionsApi.getAllCompleted(),
 				// A Learn failure shouldn't blank the table; the column just reads 0.
 				learnApi.getSessions().catch(() => []),
-				ticksApi.getAll().catch(() => [])
+				// Same for Tracking: the column just reads 0.
+				trackingApi.getSessions({ status: 'Completed', limit: 500 }).catch(() => [])
 			]);
 			domains = domainsResult;
 			nodes = nodesResult;
@@ -123,7 +124,7 @@
 				learnSessions.filter((s) => s.NodeId !== null),
 				(s) => s.NodeId as number
 			);
-			tickTotals = tickTotalsByNode(ticks);
+			tickTotals = focusTotalsByNode(timers);
 		} catch (err) {
 			error = err instanceof Error ? err.message : 'Failed to load knowledge nodes.';
 		} finally {

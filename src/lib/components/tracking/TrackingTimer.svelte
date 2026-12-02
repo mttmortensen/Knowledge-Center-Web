@@ -2,14 +2,15 @@
 	import { onMount } from 'svelte';
 	import { knowledgeNodesApi } from '$lib/api/knowledgeNodes';
 	import { domainsApi } from '$lib/api/domains';
+	import { auth } from '$lib/stores/auth.svelte';
 	import { timer } from '$lib/stores/timer.svelte';
-	import { customSeconds, formatSeconds, humanDuration, PRESET_MINUTES } from '$lib/tracking/format';
+	import { customMinutes, formatSeconds, humanDuration, MAX_MINUTES, PRESET_MINUTES } from '$lib/tracking/format';
 	import type { Domain, KnowledgeNode } from '$lib/types/api';
 
 	/**
-	 * Starts and runs a Tick. With `node` set (a KN page) the timer is for that
-	 * node; otherwise a node is picked first. Only one timer runs at a time, so
-	 * if one is already going this shows that one instead.
+	 * Starts and runs the focus timer. With `node` set (a KN page) the timer is
+	 * for that node; otherwise a node is picked first. Only one timer can be
+	 * open at a time, so if one already is, this shows that one instead.
 	 */
 	let { node = null }: { node?: { Id: number; Title: string } | null } = $props();
 
@@ -17,18 +18,17 @@
 	let domains = $state<Domain[]>([]);
 	let pickedNodeId = $state(0);
 	let customAmount = $state<number | null>(null);
-	let customUnit = $state<'min' | 'sec'>('min');
 	let note = $state('');
+	let stopNote = $state<string | null>(null);
 	let loadError = $state('');
 
 	const nodeId = $derived(node?.Id ?? pickedNodeId);
-	const nodeTitle = $derived(node?.Title ?? nodes.find((n) => n.Id === pickedNodeId)?.Title ?? '');
-	const custom = $derived(customAmount == null ? null : customSeconds(customAmount, customUnit));
+	const custom = $derived(customMinutes(customAmount));
 
-	const running = $derived(timer.current);
-	const runningHere = $derived(!node || running?.nodeId === node.Id);
+	const session = $derived(timer.session);
+	const openHere = $derived(!node || session?.NodeId === node.Id);
 	const progress = $derived(
-		running ? Math.min(100, (100 * timer.elapsed) / running.plannedSeconds) : 0
+		session && timer.plannedSeconds ? Math.min(100, (100 * timer.elapsed) / timer.plannedSeconds) : 0
 	);
 
 	const groups = $derived.by(() => {
@@ -43,6 +43,7 @@
 	});
 
 	onMount(async () => {
+		timer.ensure();
 		if (node) return;
 		try {
 			[nodes, domains] = await Promise.all([knowledgeNodesApi.getAll(), domainsApi.getAll()]);
@@ -51,89 +52,92 @@
 		}
 	});
 
-	function start(seconds: number) {
+	async function start(minutes: number) {
 		if (!nodeId) return;
-		timer.start(nodeId, nodeTitle, seconds, note);
-		note = '';
+		await timer.start(nodeId, minutes, note);
+		if (!timer.error) {
+			note = '';
+			stopNote = null;
+		}
 	}
 </script>
 
-<div class="tick-timer">
-	{#if running && runningHere}
+<div class="tracking-timer">
+	{#if timer.error}
+		<div class="error-banner">{timer.error}</div>
+	{/if}
+
+	{#if session && openHere}
 		<div class="running" class:paused={timer.paused}>
 			<div class="for muted">
-				Ticking on <a href="/nodes/{running.nodeId}">{running.nodeTitle}</a>
+				Timer on <a href="/nodes/{session.NodeId}">{session.NodeTitle}</a>
 			</div>
-			<div class="count" aria-live="off">
+			<div class="count">
 				<span class="seconds">{timer.remaining.toLocaleString('en-US')}</span>
 				<span class="unit">seconds {timer.paused ? 'left · paused' : 'left'}</span>
 			</div>
 			<div class="bar"><span style:width="{progress}%"></span></div>
 			<div class="muted sub">
-				{formatSeconds(timer.elapsed)} of {formatSeconds(running.plannedSeconds)} · {humanDuration(
-					running.plannedSeconds
+				{formatSeconds(timer.elapsed)} of {formatSeconds(timer.plannedSeconds)} · {humanDuration(
+					timer.plannedSeconds
 				)} timer
 			</div>
 
 			<input
 				type="text"
 				maxlength="500"
-				placeholder="Note (optional): what this Tick was for"
-				value={running.note}
-				oninput={(e) => timer.setNote(e.currentTarget.value)}
+				placeholder="Note (optional): what this timer was for"
+				value={stopNote ?? session.Note ?? ''}
+				oninput={(e) => (stopNote = e.currentTarget.value)}
 				aria-label="Note"
 			/>
+			<label class="check">
+				<input type="checkbox" bind:checked={timer.checkInOnStop} />
+				Also tick {session.NodeTitle} off for today when it's saved
+			</label>
 
-			{#if timer.error}
-				<div class="error-banner">
-					Couldn't save the Tick: {timer.error}
-				</div>
-				<div class="row">
-					<button class="primary" onclick={() => timer.retry()} disabled={timer.saving}>Retry save</button>
-					<button class="danger" onclick={() => timer.discard()} disabled={timer.saving}>Discard</button>
-				</div>
-			{:else}
-				<div class="row">
-					{#if timer.paused}
-						<button class="primary" onclick={() => timer.resume()} disabled={timer.saving}>Resume</button>
-					{:else}
-						<button onclick={() => timer.pause()} disabled={timer.saving}>Pause</button>
-					{/if}
-					<button
-						class="primary"
-						onclick={() => timer.stop()}
-						disabled={timer.saving}
-						title="End now and record the seconds it ran"
-					>
-						{timer.saving ? 'Saving…' : 'Stop & save'}
-					</button>
-					<button
-						class="link danger-link"
-						onclick={() => confirm('Throw this timer away without recording it?') && timer.discard()}
-						disabled={timer.saving}>Discard</button
-					>
-				</div>
-			{/if}
+			<div class="row">
+				{#if timer.paused}
+					<button class="primary" onclick={() => timer.resume()} disabled={timer.busy}>Resume</button>
+				{:else}
+					<button onclick={() => timer.pause()} disabled={timer.busy}>Pause</button>
+				{/if}
+				<button
+					class="primary"
+					onclick={() => timer.stop(stopNote ?? undefined)}
+					disabled={timer.busy}
+					title="End now and record the time it ran"
+				>
+					{timer.busy ? 'Saving…' : 'Stop & save'}
+				</button>
+				<button
+					class="link danger-link"
+					onclick={() => confirm('Throw this timer away without counting it?') && timer.cancel()}
+					disabled={timer.busy}>Discard</button
+				>
+			</div>
 		</div>
-	{:else if running}
+	{:else if session}
 		<div class="elsewhere">
 			A timer is already running on
-			<a href="/nodes/{running.nodeId}">{running.nodeTitle}</a>
+			<a href="/nodes/{session.NodeId}">{session.NodeTitle}</a>
 			({formatSeconds(timer.remaining)} left). Only one runs at a time.
 			<a href="/tracking">Go to it</a>
 		</div>
 	{:else}
 		{#if timer.lastSaved}
 			<div class="saved">
-				Saved a Tick: <strong>{formatSeconds(timer.lastSaved.ActualSeconds)}</strong> on
-				{timer.lastSaved.NodeTitle || nodeTitle}{timer.lastSaved.Completed ? '' : ' (stopped early)'}
+				Saved: <strong>{formatSeconds(timer.lastSaved.FocusedSeconds)}</strong> on
+				{timer.lastSaved.NodeTitle}{timer.lastSaved.FocusedSeconds < timer.lastSaved.PlannedMinutes * 60
+					? ' (stopped early)'
+					: ''}
 			</div>
 		{/if}
 
 		{#if !node}
 			<div class="field">
-				<label for="tick-node">Knowledge Node</label>
-				<select id="tick-node" bind:value={pickedNodeId}>
+				<label for="timer-node">Knowledge Node</label>
+				<select id="timer-node" bind:value={pickedNodeId}>
 					<option value={0} disabled>Pick a Knowledge Node…</option>
 					{#each groups as group (group.label)}
 						<optgroup label={group.label}>
@@ -148,18 +152,18 @@
 		{/if}
 
 		<div class="field">
-			<label for="tick-note">Note <span class="muted">(optional)</span></label>
-			<input id="tick-note" type="text" maxlength="500" placeholder="What this Tick is for" bind:value={note} />
+			<label for="timer-note">Note <span class="muted">(optional)</span></label>
+			<input id="timer-note" type="text" maxlength="500" placeholder="What this timer is for" bind:value={note} />
 		</div>
 
 		<div class="field">
-			<span class="label">Quick start</span>
+			<span class="label">Quick start <span class="muted">(seconds)</span></span>
 			<div class="presets">
 				{#each PRESET_MINUTES as minutes (minutes)}
 					<button
 						type="button"
-						onclick={() => start(minutes * 60)}
-						disabled={!nodeId}
+						onclick={() => start(minutes)}
+						disabled={!nodeId || timer.busy || auth.isDemo}
 						title="{minutes} minutes"
 					>
 						<b>{(minutes * 60).toLocaleString('en-US')}</b><small>{minutes} min</small>
@@ -176,27 +180,26 @@
 			}}
 		>
 			<div class="field">
-				<label for="tick-custom">Custom</label>
+				<label for="timer-custom">Custom <span class="muted">(whole minutes, 1-{MAX_MINUTES})</span></label>
 				<div class="row">
-					<input id="tick-custom" type="number" min="1" step="any" placeholder="7" bind:value={customAmount} />
-					<select bind:value={customUnit} aria-label="Unit">
-						<option value="min">minutes</option>
-						<option value="sec">seconds</option>
-					</select>
-					<button type="submit" class="primary" disabled={!nodeId || !custom}>
-						Start{custom ? ` ${formatSeconds(custom)}` : ''}
+					<input id="timer-custom" type="number" min="1" max={MAX_MINUTES} step="1" placeholder="7" bind:value={customAmount} />
+					<span class="muted">minutes</span>
+					<button type="submit" class="primary" disabled={!nodeId || !custom || timer.busy || auth.isDemo}>
+						Start{custom ? ` ${formatSeconds(custom * 60)}` : ''}
 					</button>
 				</div>
 			</div>
 		</form>
-		{#if !nodeId}
-			<p class="muted">Pick a Knowledge Node to start a Tick.</p>
+		{#if auth.isDemo}
+			<p class="muted">Starting timers is disabled in demo mode.</p>
+		{:else if !nodeId}
+			<p class="muted">Pick a Knowledge Node to start a timer.</p>
 		{/if}
 	{/if}
 </div>
 
 <style>
-	.tick-timer {
+	.tracking-timer {
 		display: flex;
 		flex-direction: column;
 		gap: 0.75rem;
@@ -224,9 +227,6 @@
 	}
 	.custom input[type='number'] {
 		max-width: 7rem;
-	}
-	.custom select {
-		width: auto;
 	}
 	.running {
 		display: flex;
@@ -267,6 +267,16 @@
 	.sub {
 		font-size: 0.85rem;
 		font-variant-numeric: tabular-nums;
+	}
+	.check {
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+		font-size: 0.9rem;
+		color: var(--text-muted);
+	}
+	.check input {
+		width: auto;
 	}
 	.saved {
 		border-left: 3px solid var(--success);

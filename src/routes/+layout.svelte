@@ -16,11 +16,16 @@
 			goto('/login');
 		}
 	});
+
+	// The open Tracking timer shows in the nav on every page, so load it on login.
+	$effect(() => {
+		if (auth.isAuthenticated) timer.ensure();
+	});
 </script>
 
 <svelte:head>
 	<link rel="icon" href={favicon} />
-	<title>{timer.current ? `${timer.remaining}s${timer.paused ? ' (paused)' : ''} · KC` : 'KC'}</title>
+	<title>{timer.open ? `${timer.remaining}s${timer.paused ? ' (paused)' : ''} · KC` : 'KC'}</title>
 </svelte:head>
 
 {#if !isLoginPage && auth.isAuthenticated}
