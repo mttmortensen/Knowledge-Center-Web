@@ -70,9 +70,6 @@
 
 		<div class="nav-collapse" class:open={menuOpen}>
 			<div class="nav-links">
-				<a href="/seasons" class:current={page.url.pathname.startsWith('/seasons')} onclick={closeMenu}
-					>Seasons</a
-				>
 				<div class="dropdown">
 					<button
 						type="button"
@@ -95,6 +92,9 @@
 						</div>
 					{/if}
 				</div>
+				<a href="/seasons" class:current={page.url.pathname.startsWith('/seasons')} onclick={closeMenu}
+					>Seasons</a
+				>
 				<a href="/tracking" class:current={page.url.pathname.startsWith('/tracking')} onclick={closeMenu}
 					>Tracking</a
 				>
