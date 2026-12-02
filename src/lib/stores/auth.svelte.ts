@@ -1,40 +1,39 @@
-const TOKEN_KEY = 'kc_token';
-const DEMO_KEY = 'kc_is_demo';
+import type { Me } from '$lib/types/api';
 
-function readToken(): string | null {
-	if (typeof sessionStorage === 'undefined') return null;
-	return sessionStorage.getItem(TOKEN_KEY);
-}
-
-function readIsDemo(): boolean {
-	if (typeof sessionStorage === 'undefined') return false;
-	return sessionStorage.getItem(DEMO_KEY) === 'true';
-}
-
+/**
+ * Who is signed in. The session itself is an HttpOnly cookie the API sets after a
+ * passkey sign-in (or demo mode starts); the app can't read it, so it asks
+ * GET /auth/me on load (see +layout.svelte) and keeps the answer here.
+ */
 class AuthState {
-	token = $state<string | null>(readToken());
-	isDemo = $state<boolean>(readIsDemo());
+	user = $state<Me | null>(null);
+	/** False until the first /auth/me answer, so pages don't flash the login screen. */
+	checked = $state(false);
+	/**
+	 * Changes on every sign-in, so stores that cache per-session data (the season, the
+	 * open timer) know to reload. Null when signed out.
+	 */
+	sessionKey = $state<string | null>(null);
+	#signIns = 0;
 
 	get isAuthenticated() {
-		return this.token !== null;
+		return this.user !== null;
 	}
 
-	setSession(token: string, isDemo: boolean) {
-		this.token = token;
-		this.isDemo = isDemo;
-		sessionStorage.setItem(TOKEN_KEY, token);
-		if (isDemo) {
-			sessionStorage.setItem(DEMO_KEY, 'true');
-		} else {
-			sessionStorage.removeItem(DEMO_KEY);
-		}
+	get isDemo() {
+		return this.user?.IsDemo ?? false;
+	}
+
+	setSession(user: Me) {
+		this.user = user;
+		this.checked = true;
+		this.sessionKey = `${++this.#signIns}:${user.Username}`;
 	}
 
 	clearSession() {
-		this.token = null;
-		this.isDemo = false;
-		sessionStorage.removeItem(TOKEN_KEY);
-		sessionStorage.removeItem(DEMO_KEY);
+		this.user = null;
+		this.checked = true;
+		this.sessionKey = null;
 	}
 }
 

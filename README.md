@@ -79,7 +79,25 @@ It deploys what is on `origin/main`, so push first. Override `KC_APP_DIR`,
 
 ## Auth / demo mode
 
-Session token lives in `sessionStorage` (`kc_token`, `kc_is_demo`). Demo mode is
-server-driven (`src/lib/stores/auth.svelte.ts` + `src/lib/api/client.ts`): reads
-return the API's seeded demo dataset, creates return a fake unsaved object, and
+Sign-in is a passkey (Face ID, Windows Hello, a fingerprint); there are no passwords.
+`/login` runs the WebAuthn ceremony with `@simplewebauthn/browser` (`src/lib/api/auth.ts`),
+and the API answers with an HttpOnly session cookie that the app never sees. Every
+request sends it (`credentials: 'include'` in `src/lib/api/client.ts`) along with an
+`X-KC: 1` header, which the API's CSRF guard requires on writes. On load the layout
+asks `GET /auth/me` who is signed in (`src/lib/stores/auth.svelte.ts`).
+
+- **New device:** `/login/setup` takes a one-time setup code. Make one on `/passkeys`
+  from a signed-in device, or on the server with `./deploy/setup-code.sh` in
+  Knowledge-Center-API (the first passkey, or after losing every device).
+- **`/passkeys`:** lists your passkeys, adds this device, removes one (which also signs
+  out wherever it was used) and makes setup codes.
+
+**Local development:** a passkey works only on the origin it was made for, so passkey
+sign-in in `npm run dev` needs a local API (`KC_API_PROXY_TARGET=http://localhost:5131`,
+or the `kc-api-local` + `kc-web-local-api` configs in `.claude/launch.json`).
+Against production it can't sign in. In Development the API also has
+`POST /kc/api/auth/dev-login`, which signs in without a passkey.
+
+Demo mode is server-driven too: it's a 30-minute cookie session where reads return
+the API's seeded demo dataset, creates return a fake unsaved object, and
 updates/deletes are blocked (403, disabled in the UI via `auth.isDemo`).

@@ -19,21 +19,35 @@ export class DemoForbiddenError extends ApiError {
 	}
 }
 
+/**
+ * fetch() against the API with the session: the cookie rides along (credentials),
+ * and X-KC is the header the API's CSRF guard wants on every write. Use this for
+ * calls the JSON client below can't make (uploads, file downloads).
+ */
+export function apiFetch(path: string, init: RequestInit = {}): Promise<Response> {
+	return fetch(`${API_BASE_URL}${path}`, {
+		...init,
+		credentials: 'include',
+		headers: { 'X-KC': '1', ...(init.headers as Record<string, string>) }
+	});
+}
+
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
-	const headers: Record<string, string> = {
-		'Content-Type': 'application/json',
-		...(init.headers as Record<string, string>)
-	};
-
-	if (auth.token) {
-		headers['Authorization'] = `Bearer ${auth.token}`;
-	}
-
-	const response = await fetch(`${API_BASE_URL}${path}`, { ...init, headers });
+	const response = await apiFetch(path, {
+		...init,
+		headers: { 'Content-Type': 'application/json', ...(init.headers as Record<string, string>) }
+	});
 
 	if (response.status === 401) {
 		auth.clearSession();
-		throw new ApiError(401, 'Session expired. Please log in again.');
+		let message = 'Session expired. Please sign in again.';
+		try {
+			const body: ApiErrorBody = await response.json();
+			if (body?.message) message = body.message;
+		} catch {
+			// no JSON body
+		}
+		throw new ApiError(401, message);
 	}
 
 	if (response.status === 403) {

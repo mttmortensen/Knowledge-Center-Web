@@ -1,6 +1,4 @@
-import { auth } from '$lib/stores/auth.svelte';
-import { API_BASE_URL } from './config';
-import { ApiError, DemoForbiddenError } from './client';
+import { ApiError, DemoForbiddenError, apiFetch } from './client';
 import { MAX_UPLOAD_BYTES, formatMegabytes, shrinkImage } from '$lib/images/resize';
 
 export async function uploadImage(original: File): Promise<string> {
@@ -18,14 +16,10 @@ export async function uploadImage(original: File): Promise<string> {
 	const formData = new FormData();
 	formData.append('file', file);
 
-	const headers: Record<string, string> = {};
-	if (auth.token) headers['Authorization'] = `Bearer ${auth.token}`;
-
 	let response: Response;
 	try {
-		response = await fetch(`${API_BASE_URL}/images`, {
+		response = await apiFetch('/images', {
 			method: 'POST',
-			headers,
 			body: formData
 		});
 	} catch {

@@ -62,12 +62,12 @@ class TimerState {
 
 	/** Loads the open timer unless it's already loaded for this login. */
 	ensure(): Promise<void> {
-		if (!browser || !auth.token || this.#loadedFor === auth.token) return Promise.resolve();
+		if (!browser || !auth.sessionKey || this.#loadedFor === auth.sessionKey) return Promise.resolve();
 		return this.sync();
 	}
 
 	async sync(): Promise<void> {
-		const token = auth.token;
+		const token = auth.sessionKey;
 		try {
 			this.#apply(await trackingApi.getTimer());
 			this.#loadedFor = token;
@@ -196,6 +196,6 @@ export const timer = new TimerState();
 // Catch up as soon as the tab comes back, rather than waiting for the next resync.
 if (browser) {
 	document.addEventListener('visibilitychange', () => {
-		if (!document.hidden && auth.token) timer.sync();
+		if (!document.hidden && auth.sessionKey) timer.sync();
 	});
 }

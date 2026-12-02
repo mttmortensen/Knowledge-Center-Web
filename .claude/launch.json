@@ -7,6 +7,26 @@
 			"runtimeArgs": ["run", "dev"],
 			"port": 5173,
 			"autoPort": true
+		},
+		{
+			"name": "kc-api-local",
+			"runtimeExecutable": "powershell",
+			"runtimeArgs": [
+				"-NoProfile",
+				"-Command",
+				"$env:ConnectionStrings__DefaultConnection = $env:KC_TEST_DB; $env:KC_UPLOAD_DIR = \"$env:TEMP\\kc-dev-uploads\"; $env:KC_KEYS_DIR = \"$env:TEMP\\kc-dev-keys\"; dotnet run --project ..\\Knowledge-Center-API\\Knowledge-Center-API.csproj --launch-profile http"
+			],
+			"port": 5131
+		},
+		{
+			"name": "kc-web-local-api",
+			"runtimeExecutable": "powershell",
+			"runtimeArgs": [
+				"-NoProfile",
+				"-Command",
+				"$env:KC_API_PROXY_TARGET = 'http://localhost:5131'; npx vite dev --port 5173 --strictPort"
+			],
+			"port": 5173
 		}
 	]
 }

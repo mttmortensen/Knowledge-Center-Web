@@ -1,6 +1,4 @@
-import { auth } from '$lib/stores/auth.svelte';
-import { api, ApiError } from './client';
-import { API_BASE_URL } from './config';
+import { api, ApiError, apiFetch } from './client';
 import type {
 	LearnEntry,
 	LearnEntryCreateInput,
@@ -36,10 +34,7 @@ export const learnApi = {
 
 	/** Downloads the session as a .md file (the JSON client can't carry a file response). */
 	async exportSession(id: number): Promise<void> {
-		const headers: Record<string, string> = {};
-		if (auth.token) headers['Authorization'] = `Bearer ${auth.token}`;
-
-		const response = await fetch(`${API_BASE_URL}/learn/sessions/${id}/export`, { headers });
+		const response = await apiFetch(`/learn/sessions/${id}/export`);
 		if (!response.ok) throw new ApiError(response.status, 'Export failed.');
 
 		const disposition = response.headers.get('Content-Disposition') ?? '';

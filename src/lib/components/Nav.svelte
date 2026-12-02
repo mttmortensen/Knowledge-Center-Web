@@ -67,6 +67,9 @@
 				{/if}
 				<a href="/logs/new" onclick={closeMenu}><button class="primary">Add log</button></a>
 				<a href="/actions/new" onclick={closeMenu}><button class="primary">Add action</button></a>
+				{#if !auth.isDemo}
+					<a href="/passkeys" onclick={closeMenu}>Passkeys</a>
+				{/if}
 				<button onclick={handleLogout}>Log out</button>
 			</div>
 		</div>

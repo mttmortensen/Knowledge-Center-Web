@@ -6,13 +6,18 @@
 	import { auth } from '$lib/stores/auth.svelte';
 	import Nav from '$lib/components/Nav.svelte';
 	import { timer } from '$lib/stores/timer.svelte';
+	import { checkSession } from '$lib/api/auth';
 
 	let { children } = $props();
 
-	const isLoginPage = $derived(page.url.pathname === '/login');
+	// /login and /login/setup (a setup code for a new device).
+	const isLoginPage = $derived(page.url.pathname === '/login' || page.url.pathname.startsWith('/login/'));
+
+	// The session is a cookie the app can't read, so ask the API once on load.
+	checkSession();
 
 	$effect(() => {
-		if (!isLoginPage && !auth.isAuthenticated) {
+		if (auth.checked && !isLoginPage && !auth.isAuthenticated) {
 			goto('/login');
 		}
 	});
@@ -32,6 +37,6 @@
 	<Nav />
 {/if}
 
-{#if isLoginPage || auth.isAuthenticated}
+{#if (isLoginPage && auth.checked) || auth.isAuthenticated}
 	{@render children()}
 {/if}

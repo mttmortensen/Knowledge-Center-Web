@@ -16,12 +16,12 @@ class CurrentSeasonState {
 
 	/** Loads the active season unless it's already loaded for this login. */
 	ensure(): Promise<void> {
-		if (this.loaded && this.#loadedFor === auth.token) return Promise.resolve();
+		if (this.loaded && this.#loadedFor === auth.sessionKey) return Promise.resolve();
 		return this.#pending ?? this.refresh();
 	}
 
 	refresh(): Promise<void> {
-		const token = auth.token;
+		const token = auth.sessionKey;
 		this.#pending = seasonsApi
 			.getCurrent()
 			.then((season) => {
@@ -38,7 +38,7 @@ class CurrentSeasonState {
 	set(season: SeasonDetails | null) {
 		this.season = season && season.Status === 'Active' ? season : null;
 		this.loaded = true;
-		this.#loadedFor = auth.token;
+		this.#loadedFor = auth.sessionKey;
 	}
 
 	/** A domain's role this season; null when no season is active. */

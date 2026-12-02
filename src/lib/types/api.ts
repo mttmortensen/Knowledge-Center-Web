@@ -121,18 +121,30 @@ export interface Tag {
 	Name: string;
 }
 
-export interface LoginRequest {
+/** Who is signed in (GET /auth/me). */
+export interface Me {
 	Username: string;
-	Password: string;
+	IsDemo: boolean;
 }
 
-export interface LoginResponse {
-	token: string;
+/** A WebAuthn ceremony: Options go to the browser, CeremonyId comes back with the result. */
+export interface PasskeyCeremony<T> {
+	CeremonyId: string;
+	Options: T;
 }
 
-export interface DemoLoginResponse {
-	token: string;
-	isDemo: true;
+export interface PasskeyDevice {
+	PasskeyId: number;
+	Name: string | null;
+	CreatedAt: string;
+	LastUsedAt: string | null;
+	/** The passkey this session signed in with. */
+	IsCurrent: boolean;
+}
+
+export interface SetupCode {
+	Code: string;
+	ExpiresAt: string;
 }
 
 export interface ApiErrorBody {
