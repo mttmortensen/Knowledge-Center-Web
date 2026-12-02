@@ -18,12 +18,17 @@
 	let domains = $state<Domain[]>([]);
 	let pickedNodeId = $state(0);
 	let customAmount = $state<number | null>(null);
+	/** The preset picked; a custom length overrides it. Nothing starts until Start. */
+	let preset = $state<number | null>(null);
 	let note = $state('');
 	let stopNote = $state<string | null>(null);
 	let loadError = $state('');
 
 	const nodeId = $derived(node?.Id ?? pickedNodeId);
 	const custom = $derived(customMinutes(customAmount));
+	// A typed custom length wins over a preset; an invalid one picks nothing.
+	const chosen = $derived(customAmount != null ? custom : preset);
+	const canStart = $derived(!!nodeId && !!chosen && !timer.busy && !auth.isDemo);
 
 	const session = $derived(timer.session);
 	const openHere = $derived(!node || session?.NodeId === node.Id);
@@ -58,6 +63,8 @@
 		if (!timer.error) {
 			note = '';
 			stopNote = null;
+			preset = null;
+			customAmount = null;
 		}
 	}
 </script>
@@ -155,13 +162,16 @@
 		</div>
 
 		<div class="field">
-			<span class="label">Quick start</span>
-			<div class="presets">
+			<span class="label">Length</span>
+			<div class="presets" role="group" aria-label="Timer length">
 				{#each PRESET_MINUTES as minutes (minutes)}
 					<button
 						type="button"
-						onclick={() => start(minutes)}
-						disabled={!nodeId || timer.busy || auth.isDemo}
+						aria-pressed={preset === minutes && customAmount == null}
+						onclick={() => {
+							preset = minutes;
+							customAmount = null;
+						}}
 						title="{minutes} minutes"
 					>
 						<b>{minutes}</b><small>{timer.countInSeconds ? `${(minutes * 60).toLocaleString('en-US')}s` : 'min'}</small>
@@ -174,32 +184,36 @@
 			class="custom"
 			onsubmit={(e) => {
 				e.preventDefault();
-				if (custom) start(custom);
+				if (canStart && chosen) start(chosen);
 			}}
 		>
 			<div class="field">
-				<label for="timer-custom">Custom <span class="muted">(whole minutes, 1-{MAX_MINUTES})</span></label>
+				<label for="timer-custom">Or a custom length <span class="muted">(whole minutes, 1-{MAX_MINUTES})</span></label>
 				<div class="row">
 					<input id="timer-custom" type="number" min="1" max={MAX_MINUTES} step="1" placeholder="7" bind:value={customAmount} />
 					<span class="muted">minutes</span>
-					<button type="submit" class="primary" disabled={!nodeId || !custom || timer.busy || auth.isDemo}>
-						Start{custom ? ` ${formatMinutes(custom * 60)}` : ''}
-					</button>
 				</div>
 			</div>
+			<label class="check">
+				<input
+					type="checkbox"
+					checked={timer.countInSeconds}
+					onchange={(e) => timer.setCountInSeconds(e.currentTarget.checked)}
+				/>
+				Count down in seconds <span class="muted">(a 5 minute timer shows 300)</span>
+			</label>
+			<div>
+				<button type="submit" class="primary start" disabled={!canStart}>
+					{chosen ? `Start ${formatMinutes(chosen * 60)} timer` : 'Start'}
+				</button>
+			</div>
 		</form>
-		<label class="check">
-			<input
-				type="checkbox"
-				checked={timer.countInSeconds}
-				onchange={(e) => timer.setCountInSeconds(e.currentTarget.checked)}
-			/>
-			Count down in seconds <span class="muted">(a 5 minute timer shows 300)</span>
-		</label>
 		{#if auth.isDemo}
 			<p class="muted">Starting timers is disabled in demo mode.</p>
 		{:else if !nodeId}
 			<p class="muted">Pick a Knowledge Node to start a timer.</p>
+		{:else if !chosen}
+			<p class="muted">Pick a length, then Start when you're ready.</p>
 		{/if}
 	{/if}
 </div>
@@ -230,6 +244,19 @@
 	.presets small {
 		font-size: 0.7rem;
 		color: var(--text-muted);
+	}
+	.presets button[aria-pressed='true'] {
+		border-color: var(--accent);
+		background: var(--season-focus-soft);
+		color: var(--accent);
+	}
+	.custom {
+		display: flex;
+		flex-direction: column;
+		gap: 0.75rem;
+	}
+	.start {
+		min-width: 10rem;
 	}
 	.custom input[type='number'] {
 		max-width: 7rem;
