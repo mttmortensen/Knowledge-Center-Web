@@ -1,3 +1,12 @@
+<!--
+	A Learn session (board "Learn · Sheet"): the sheet in a big window, and three
+	small windows beside it that explain the syntax, the gutter marks and how the
+	sheet edits. The header's title, topic and node edit in place: click, change,
+	click away (or Enter / Esc) to save.
+
+	The sheet owns the footer while it's mounted (its keys change as you edit), so
+	the page hands it its own keys through `keys`, as LogColumns does.
+-->
 <script lang="ts">
 	import { onMount, tick } from 'svelte';
 	import { goto } from '$app/navigation';
@@ -10,6 +19,7 @@
 	import LearnSheet from '$lib/components/learn/LearnSheet.svelte';
 	import TopicSelect, { topicsFrom } from '$lib/components/learn/TopicSelect.svelte';
 	import type { KnowledgeNode, LearnEntry, LearnSessionDetails } from '$lib/types/api';
+	import { Desk, Window, ask } from '$lib/wb';
 
 	const sessionId = $derived(Number(page.params.id));
 
@@ -133,7 +143,14 @@
 
 	async function deleteSession() {
 		if (!session) return;
-		if (!confirm(`Delete "${session.Title}" and all of its entries?`)) return;
+		const yes = await ask({
+			title: 'Delete this session?',
+			body: `“${session.Title}” and all ${entries.length} of its entries are deleted. Logs made from its entries stay.`,
+			confirm: 'Delete session',
+			cancel: 'Keep it',
+			danger: true
+		});
+		if (!yes) return;
 		try {
 			await learnApi.deleteSession(session.SessionId);
 			goto('/learn');
@@ -147,156 +164,298 @@
 	<title>{session ? `${session.Title} · Learn` : 'Learn'} · KC</title>
 </svelte:head>
 
-<div class="container">
-	<div class="breadcrumb"><a href="/learn">Learn</a></div>
+<Desk>
+	<div class="desk-col" style="--basis:760px; --grow:3">
+		<Window title={session ? `Learn: ${session.Title}` : 'Learn'}>
+			{#snippet status()}{entries.length} {entries.length === 1 ? 'entry' : 'entries'} · {openCount} open{/snippet}
+			{#snippet statusEnd()}{auth.isDemo ? 'Read only in demo mode' : 'Esc or click away saves'}{/snippet}
 
-	{#if error}
-		<div class="error-banner">{error}</div>
-	{/if}
+			<div class="head">
+				<div class="crumb"><a href="/learn">Learn</a> › <span>{session?.Title ?? '…'}</span></div>
 
-	{#if loading}
-		<p class="muted">Loading…</p>
-	{:else if session}
-		<header>
-			{#if editingField === 'title'}
-				<input
-					class="title-input"
-					type="text"
-					maxlength="200"
-					aria-label="Session title"
-					bind:value={fieldDraft}
-					onblur={commitField}
-					onkeydown={onFieldKey}
-					use:focusOnMount
+				{#if error}<p class="problem">{error}</p>{/if}
+
+				{#if loading}
+					<p class="hint">Loading…</p>
+				{:else if session}
+					<div class="title-row">
+						{#if editingField === 'title'}
+							<input
+								class="title-input"
+								type="text"
+								maxlength="200"
+								aria-label="Session title"
+								bind:value={fieldDraft}
+								onblur={commitField}
+								onkeydown={onFieldKey}
+								use:focusOnMount
+							/>
+						{:else}
+							<h1>
+								<button type="button" class="inline-edit" onclick={() => startField('title')} disabled={auth.isDemo}>
+									{session.Title}
+								</button>
+							</h1>
+						{/if}
+						<span class="started">started {new Date(session.CreatedAt).toLocaleDateString()}</span>
+					</div>
+
+					<div class="meta">
+						<span>
+							Topic:
+							{#if editingField === 'topic'}
+								<span class="meta-field">
+									<TopicSelect bind:value={fieldDraft} topics={topics ?? []} autofocus ondone={commitField} />
+								</span>
+							{:else}
+								<button type="button" class="inline-edit" onclick={() => startField('topic')} disabled={auth.isDemo}>
+									{session.Topic || 'No topic'}
+								</button>
+							{/if}
+						</span>
+						<span>
+							Node:
+							{#if editingField === 'node'}
+								<select
+									class="meta-field"
+									aria-label="Knowledge node"
+									bind:value={fieldDraft}
+									onchange={(e) => e.currentTarget.blur()}
+									onblur={commitField}
+									use:focusOnMount
+								>
+									<option value="0">No knowledge node</option>
+									{#each nodes as node (node.Id)}
+										<option value={String(node.Id)}>{node.Title}</option>
+									{/each}
+								</select>
+							{:else if session.NodeId && auth.isDemo}
+								<a href="/nodes/{session.NodeId}">{session.NodeTitle}</a>
+							{:else}
+								<button type="button" class="inline-edit" class:linked={!!session.NodeId} onclick={() => startField('node')} disabled={auth.isDemo}>
+									{session.NodeTitle ?? 'No knowledge node'}
+								</button>
+							{/if}
+						</span>
+					</div>
+
+					<div class="links">
+						<button type="button" class="link" class:on={openOnly} onclick={() => (openOnly = !openOnly)}>
+							{openOnly ? 'Show everything' : `Open questions (${openCount})`}
+						</button>
+						<button type="button" class="link" onclick={exportSession}>Export .md</button>
+						{#if auth.isDemo}
+							<span class="off">Delete session · not in demo</span>
+						{:else}
+							<button type="button" class="link" onclick={deleteSession}>Delete session</button>
+						{/if}
+					</div>
+				{/if}
+			</div>
+
+			{#if session && !loading}
+				<LearnSheet
+					bind:this={sheet}
+					bind:entries
+					bind:openOnly
+					sessionId={session.SessionId}
+					nodeId={session.NodeId}
+					nodeTitle={session.NodeTitle}
+					readonly={auth.isDemo}
+					keys={[{ key: 'Esc', label: 'Back', run: () => history.back() }]}
 				/>
-			{:else}
-				<h1>
-					<button type="button" class="inline-edit" onclick={() => startField('title')} disabled={auth.isDemo}>
-						{session.Title}
-					</button>
-				</h1>
 			{/if}
+		</Window>
+	</div>
 
-			<div class="meta muted">
-				{#if editingField === 'topic'}
-					<span class="meta-topic">
-						<TopicSelect bind:value={fieldDraft} topics={topics ?? []} autofocus ondone={commitField} />
-					</span>
-				{:else}
-					<button type="button" class="inline-edit" onclick={() => startField('topic')} disabled={auth.isDemo}>
-						{session.Topic || 'No topic'}
-					</button>
-				{/if}
-				<span>·</span>
-				{#if editingField === 'node'}
-					<select
-						class="meta-input"
-						aria-label="Knowledge node"
-						bind:value={fieldDraft}
-						onchange={(e) => e.currentTarget.blur()}
-						onblur={commitField}
-						use:focusOnMount
-					>
-						<option value="0">No knowledge node</option>
-						{#each nodes as node (node.Id)}
-							<option value={String(node.Id)}>{node.Title}</option>
-						{/each}
-					</select>
-				{:else}
-					<button type="button" class="inline-edit" onclick={() => startField('node')} disabled={auth.isDemo}>
-						{session.NodeTitle ?? 'No knowledge node'}
-					</button>
-				{/if}
-				<span>·</span>
-				<span>started {new Date(session.CreatedAt).toLocaleDateString()}</span>
+	<div class="desk-col" style="--basis:300px">
+		<Window title="Syntax">
+			<div class="side read">
+				<div><b>??</b> a question</div>
+				<div><b>@answers(2)</b> a follow-up to entry #2</div>
+				<div><b>```</b> a code block</div>
+				<div><b>![caption](url)</b> an image</div>
+				<div>anything else is a note</div>
+				<p class="foot">A question stays <span class="alarm">open</span> until an entry answers it.</p>
 			</div>
-
-			<div class="links">
-				<button type="button" class="link" class:active={openOnly} onclick={() => (openOnly = !openOnly)}>
-					{openOnly ? 'Show everything' : `Open questions (${openCount})`}
-				</button>
-				<button type="button" class="link" onclick={exportSession}>Export .md</button>
-				{#if !auth.isDemo}
-					<button type="button" class="link danger" onclick={deleteSession}>Delete session</button>
-				{/if}
+		</Window>
+		<Window title="Gutter tags">
+			<div class="side ui">
+				<div class="key"><span><span class="box"></span>log</span><span>save as a log</span></div>
+				<div class="key"><u>log</u><span>already saved</span></div>
+				<div class="key"><span class="alarm">open</span><span>no follow-up yet</span></div>
+				<div class="key"><span>answered ↓</span><span>has a follow-up</span></div>
+				<div class="key"><span>↩ answers</span><span>is a follow-up</span></div>
 			</div>
-		</header>
-
-		<LearnSheet
-			bind:this={sheet}
-			bind:entries
-			bind:openOnly
-			sessionId={session.SessionId}
-			nodeId={session.NodeId}
-			nodeTitle={session.NodeTitle}
-			readonly={auth.isDemo}
-		/>
-	{/if}
-</div>
+		</Window>
+		<Window title="How the sheet works">
+			<div class="side ui">
+				<div>▸ Click an entry: it flips to raw markdown.</div>
+				<div>▸ Click away or press Esc: saved. Clear it: deleted.</div>
+				<div>▸ Click the gap between entries: insert there.</div>
+				<div>▸ Click below the last entry: append.</div>
+				<p class="foot">No toolbars. No buttons.</p>
+			</div>
+		</Window>
+	</div>
+</Desk>
 
 <style>
-	header {
-		margin-bottom: 1rem;
+	.head {
+		padding: 18px 28px 0;
+		display: flex;
+		flex-direction: column;
+	}
+	.crumb {
+		margin-bottom: 8px;
+		font-family: var(--font-ui);
+		font-size: 15px;
+	}
+	.crumb span {
+		text-decoration: underline;
+	}
+	.title-row {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: baseline;
+		gap: 6px 14px;
 	}
 	h1 {
-		margin: 0 0 0.35rem;
+		margin: 0;
+		font-size: 34px;
+		line-height: 1.1;
+		min-width: 0;
 	}
-	.inline-edit {
-		all: unset;
-		cursor: text;
-		border-radius: 4px;
-	}
-	.inline-edit:hover:not(:disabled) {
-		background: var(--bg-hover);
-	}
-	.inline-edit:disabled {
-		cursor: default;
-	}
-	.inline-edit:focus-visible {
-		outline: 1px solid var(--accent);
+	.started {
+		margin-left: auto;
+		font-family: var(--font-ui);
+		font-size: 15px;
 	}
 	.title-input {
-		font-size: 2em;
-		font-weight: 600;
-		margin: 0.67em 0 0.35rem;
-		padding: 0 0.2rem;
+		flex: 1 1 320px;
+		font-family: var(--font-ui);
+		font-size: 28px;
+		font-weight: 700;
 	}
 	.meta {
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
-		gap: 0.4rem;
+		gap: 6px 18px;
+		margin-top: 6px;
+		font-family: var(--font-ui);
+		font-size: 16px;
 	}
-	.meta-input,
-	.meta-topic :global(select),
-	.meta-topic :global(input) {
+	.meta-field,
+	.meta :global(.meta-field select),
+	.meta :global(.meta-field input) {
 		width: auto;
 		min-width: 12rem;
-		padding: 0.15rem 0.4rem;
-		font-size: 0.85rem;
+		padding: 2px 8px;
+		font-size: 15px;
+	}
+	/* Click-to-edit text: looks like text until you point at it. */
+	.inline-edit {
+		all: unset;
+		cursor: text;
+	}
+	.inline-edit:hover:not(:disabled) {
+		background: var(--head);
+	}
+	.inline-edit:disabled {
+		cursor: default;
+	}
+	.inline-edit:focus-visible {
+		outline: var(--line-dotted);
+		outline-offset: 2px;
+	}
+	.inline-edit.linked {
+		text-decoration: underline;
 	}
 	.links {
 		display: flex;
 		flex-wrap: wrap;
-		gap: 0.25rem 1rem;
-		margin-top: 0.6rem;
+		gap: 6px 20px;
+		margin: 12px 0 0;
+		padding: 6px 0;
+		border-top: var(--line);
+		border-bottom: var(--line);
+		font-family: var(--font-ui);
+		font-size: 15px;
 	}
 	.link {
 		all: unset;
 		cursor: pointer;
-		font-size: 0.85rem;
-		color: var(--accent);
-	}
-	.link:hover {
 		text-decoration: underline;
 	}
+	.link:hover {
+		background: var(--head);
+	}
 	.link:focus-visible {
-		outline: 1px solid var(--accent);
+		outline: var(--line-dotted);
+		outline-offset: 2px;
 	}
-	.link.active {
-		color: var(--warning);
+	/* Showing only the open questions: the link reads as switched on. */
+	.link.on {
+		background: var(--sel-bg);
+		color: var(--sel-fg);
+		padding: 0 4px;
 	}
-	.link.danger {
-		color: var(--danger);
+	.off {
+		color: var(--ash);
+	}
+
+	.side {
+		padding: 14px 16px;
+		display: flex;
+		flex-direction: column;
+		gap: 8px;
+		line-height: 1.45;
+	}
+	.side.read {
+		font-family: var(--font-read);
+		font-size: 13px;
+		gap: 10px;
+	}
+	.side.ui {
+		font-family: var(--font-ui);
+		font-size: 15px;
+	}
+	.side .foot {
+		margin: 0;
+		padding-top: 10px;
+		border-top: var(--line-dotted);
+		font-family: var(--font-ui);
+		font-size: 14px;
+	}
+	.key {
+		display: flex;
+		justify-content: space-between;
+		gap: 10px;
+	}
+	.key > :last-child {
+		color: var(--muted);
+	}
+	.key .box {
+		display: inline-block;
+		width: 14px;
+		height: 14px;
+		margin-right: 6px;
+		vertical-align: -2px;
+		border: var(--line);
+		background: var(--field);
+	}
+	/* Alarm marks an open question, and nothing else on this page. */
+	.alarm {
+		color: var(--alarm);
+		font-weight: 700;
+	}
+	@media (max-width: 640px) {
+		.head {
+			padding: 14px 14px 0;
+		}
+		h1 {
+			font-size: 26px;
+		}
 	}
 </style>

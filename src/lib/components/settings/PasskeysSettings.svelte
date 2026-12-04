@@ -5,6 +5,7 @@
 	import { guessDeviceName, passkeyError, passkeysApi, registerPasskey } from '$lib/api/auth';
 	import { auth } from '$lib/stores/auth.svelte';
 	import type { PasskeyDevice, SetupCode } from '$lib/types/api';
+	import { Button, Dialog, Pill, Row, Window } from '$lib/wb';
 
 	let passkeys = $state<PasskeyDevice[]>([]);
 	let loading = $state(true);
@@ -46,11 +47,12 @@
 			await load();
 		});
 
+	/** The passkey waiting on the Remove dialog's answer. */
+	let removing = $state<PasskeyDevice | null>(null);
+
 	const remove = (p: PasskeyDevice) =>
 		run(async () => {
-			const name = p.Name ?? 'this passkey';
-			const warning = p.IsCurrent ? ' You signed in with it, so this device will be signed out.' : '';
-			if (!confirm(`Remove ${name}?${warning}`)) return;
+			removing = null;
 			await passkeysApi.remove(p.PasskeyId);
 			if (p.IsCurrent) auth.clearSession();
 			else await load();
@@ -66,111 +68,139 @@
 	}
 </script>
 
-<section class="card settings-section" id="passkeys">
-	<h2>Passkeys</h2>
-	<p class="muted">
-		The devices that can sign in to KC. Passkeys usually sync across your devices (iCloud Keychain, Google
-		Password Manager, Windows Hello with a phone), so you may only need one.
-	</p>
+<div id="passkeys">
+	<Window title="Passkeys">
+		{#snippet status()}{auth.isDemo ? 'Demo mode has no passkeys' : `${passkeys.length} ${passkeys.length === 1 ? 'passkey' : 'passkeys'}`}{/snippet}
+		<p class="intro">
+			The devices that can sign in to KC. Passkeys usually sync across your devices (iCloud Keychain, Google
+			Password Manager, Windows Hello with a phone), so you may only need one.
+		</p>
 
-	{#if error}
-		<div class="error-banner">{error}</div>
-	{/if}
+		{#if error}<p class="problem">{error}</p>{/if}
 
-	{#if auth.isDemo}
-		<p class="muted">Demo mode has no passkeys.</p>
-	{:else}
-		{#if loading}
-			<p class="muted">Loading…</p>
-		{:else}
-			<div class="passkey-list">
-				{#each passkeys as p (p.PasskeyId)}
-					<div class="row-between passkey-row">
-						<div>
-							<strong>{p.Name ?? 'Unnamed passkey'}</strong>
-							{#if p.IsCurrent}<span class="tag-pill">this session</span>{/if}
-							<div class="muted small">
-								Added {formatDate(p.CreatedAt)} · last used {formatDate(p.LastUsedAt)}
-							</div>
-						</div>
-						<button
-							class="danger"
-							onclick={() => remove(p)}
-							disabled={busy || passkeys.length === 1}
-							title={passkeys.length === 1 ? "Your only passkey: add another before removing it" : undefined}
-							>Remove</button
-						>
-					</div>
+		{#if !auth.isDemo}
+			<div class="list">
+				<Row head cols="minmax(0,1fr) auto"><span>Device</span><span></span></Row>
+				{#if loading}
+					<Row><span>Loading…</span></Row>
 				{:else}
-					<p class="muted">No passkeys yet.</p>
-				{/each}
+					{#each passkeys as p (p.PasskeyId)}
+						<Row cols="minmax(0,1fr) auto">
+							<span class="device">
+								<span>{p.Name ?? 'Unnamed passkey'} {#if p.IsCurrent}<Pill size="sm">this session</Pill>{/if}</span>
+								<small>Added {formatDate(p.CreatedAt)} · last used {formatDate(p.LastUsedAt)}</small>
+							</span>
+							<Button
+								small
+								variant="danger"
+								onclick={() => (removing = p)}
+								disabled={busy || passkeys.length === 1}
+								title={passkeys.length === 1 ? 'Your only passkey: add another before removing it' : undefined}
+								>Remove</Button
+							>
+						</Row>
+					{:else}
+						<Row><span>No passkeys yet.</span></Row>
+					{/each}
+				{/if}
+			</div>
+
+			<div class="sub">
+				<div class="cap">Add this device</div>
+				<form
+					class="inline"
+					onsubmit={(e) => {
+						e.preventDefault();
+						addThisDevice();
+					}}
+				>
+					<input type="text" bind:value={deviceName} placeholder="Name this device" maxlength="100" aria-label="Device name" />
+					<Button type="submit" variant="default" disabled={busy || !supported}>
+						{busy ? 'Waiting for your device…' : 'Create passkey'}
+					</Button>
+				</form>
+			</div>
+
+			<div class="sub">
+				<div class="cap">Add another device</div>
+				<p>
+					For a device that doesn't share your passkeys: make a one-time code here, then on that device go to
+					<b>kc.mortensens.cc/login</b> → “Use a setup code”.
+				</p>
+				{#if setupCode}
+					<p class="code">{setupCode.Code}</p>
+					<p>Works once. Expires {formatDate(setupCode.ExpiresAt)}.</p>
+				{:else}
+					<Button onclick={issueCode} disabled={busy}>Make a setup code</Button>
+				{/if}
 			</div>
 		{/if}
+	</Window>
+</div>
 
-		<div class="subsection">
-			<h3>Add this device</h3>
-			<form
-				class="row"
-				onsubmit={(e) => {
-					e.preventDefault();
-					addThisDevice();
-				}}
-			>
-				<input type="text" bind:value={deviceName} placeholder="Name this device" maxlength="100" />
-				<button type="submit" class="primary" disabled={busy || !supported}>
-					{busy ? 'Waiting for your device…' : 'Create passkey'}
-				</button>
-			</form>
-		</div>
-
-		<div class="subsection">
-			<h3>Add another device</h3>
-			<p class="muted">
-				For a device that doesn't share your passkeys: make a one-time code here, then on that device go to
-				<strong>kc.mortensens.cc/login</strong> → “Use a setup code”.
-			</p>
-			{#if setupCode}
-				<p class="setup-code">{setupCode.Code}</p>
-				<p class="muted small">Works once. Expires {formatDate(setupCode.ExpiresAt)}.</p>
-			{:else}
-				<button onclick={issueCode} disabled={busy}>Make a setup code</button>
-			{/if}
-		</div>
-	{/if}
-</section>
+<Dialog open={!!removing} title="Remove this passkey?" escLabel="Keep it" onclose={() => (removing = null)} width="460px">
+	<p>
+		Remove {removing?.Name ?? 'this passkey'}? It can't sign in to KC again.{#if removing?.IsCurrent}
+			You signed in with it, so this device will be signed out.{/if}
+	</p>
+	{#snippet actions()}
+		<Button variant="danger" onclick={() => removing && remove(removing)}>Remove</Button>
+		<Button variant="default" onclick={() => (removing = null)}>Keep it</Button>
+	{/snippet}
+</Dialog>
 
 <style>
-	h2 {
-		margin: 0 0 0.35rem;
-		font-size: 1.1rem;
+	.intro,
+	.problem {
+		margin: 0;
+		padding: 16px 20px;
+		font-size: 14px;
 	}
-	h3 {
-		margin: 0 0 0.5rem;
-		font-size: 0.95rem;
+	.problem::before {
+		content: '! ';
+		font-weight: 700;
 	}
-	.passkey-list {
-		margin-top: 0.5rem;
+	.list {
+		border-top: var(--line);
+		border-bottom: var(--line);
 	}
-	.passkey-row {
-		padding: 0.6rem 0;
-		border-bottom: 1px solid var(--border);
-		gap: 1rem;
+	.device {
+		display: flex;
+		flex-direction: column;
+		gap: 2px;
+		padding: 6px 0;
+		min-width: 0;
 	}
-	.passkey-row:last-child {
-		border-bottom: none;
+	.device small {
+		font-size: 14px;
 	}
-	.subsection {
-		margin-top: 1rem;
-		padding-top: 1rem;
-		border-top: 1px solid var(--border);
+	.sub {
+		padding: 16px 20px;
+		display: flex;
+		flex-direction: column;
+		gap: 10px;
+		align-items: flex-start;
 	}
-	.small {
-		font-size: 0.8rem;
+	.sub + .sub {
+		border-top: var(--line-dotted);
 	}
-	.setup-code {
-		font-family: ui-monospace, monospace;
-		font-size: 1.6rem;
+	.sub p {
+		margin: 0;
+		font-size: 14px;
+	}
+	.inline {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 12px;
+		width: 100%;
+	}
+	.inline input {
+		flex: 1 1 220px;
+		width: auto;
+	}
+	.code {
+		font-family: var(--font-read);
+		font-size: 26px !important;
 		letter-spacing: 0.15em;
-		margin: 0.5rem 0;
 	}
 </style>

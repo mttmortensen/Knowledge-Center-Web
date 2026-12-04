@@ -1,0 +1,185 @@
+/*
+ * Legacy bridge: TEMPORARY.
+ *
+ * The pre-Workbench pages read the old dark-theme variables (--bg, --text,
+ * --accent...) and global classes (.card, .muted, .tag-pill...). Pointing those at
+ * Workbench tokens keeps every page readable in paper and ink while it waits for
+ * its phase. As each page is rebuilt on $lib/wb components it stops using these;
+ * when nothing does, delete this file and its import in app.css.
+ */
+:root {
+	--bg: var(--desk);
+	--bg-elevated: var(--paper);
+	--bg-hover: var(--head);
+	--border: var(--ink);
+	--text: var(--ink);
+	--text-muted: var(--muted);
+	--accent: var(--ink);
+	--accent-hover: var(--ink);
+	--danger: var(--alarm);
+	--danger-hover: var(--alarm);
+	--success: var(--ink);
+	--warning: var(--ink);
+	--tick: var(--ink);
+	--radius: 0px;
+	--font: var(--font-ui);
+
+	--season-focus: var(--ink);
+	--season-focus-soft: var(--head);
+	--season-passive: var(--ink);
+	--season-passive-soft: var(--desk-dot);
+	--season-outside: var(--ash);
+}
+
+/* Old page wrapper: a paper sheet on the desk until the page gets real windows. */
+.container {
+	max-width: 960px;
+	margin: 28px auto 40px;
+	padding: 1.5rem 1.5rem 2.5rem;
+	background: var(--paper);
+	border: var(--line);
+	box-shadow: var(--shadow);
+}
+@media (max-width: 640px) {
+	.container {
+		margin: 12px 8px 24px;
+		padding: 1rem 0.85rem 2rem;
+	}
+}
+
+.card {
+	background: var(--paper);
+	border: var(--line);
+	padding: 1.25rem;
+	margin-bottom: 1rem;
+}
+.card-link {
+	display: block;
+	color: inherit;
+	text-decoration: none;
+}
+.card-link:hover {
+	background: var(--head);
+	color: inherit;
+}
+
+.row {
+	display: flex;
+	align-items: center;
+	gap: 0.6rem;
+}
+.row-between {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	flex-wrap: wrap;
+	gap: 0.6rem;
+}
+
+.muted {
+	color: var(--text-muted);
+	font-size: 15px;
+}
+
+.tag-pill {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.3rem;
+	padding: 0 9px;
+	border: var(--line);
+	border-radius: var(--radius-pill);
+	background: var(--paper);
+	font-family: var(--font-ui);
+	font-size: var(--text-label);
+	letter-spacing: 0.04em;
+	line-height: 1.35;
+	white-space: nowrap;
+}
+.tag-pill.completed {
+	background: var(--sel-bg);
+	color: var(--sel-fg);
+}
+.tag-pill.archived {
+	background: var(--desk);
+}
+
+.error-banner {
+	border: var(--line-w) solid var(--alarm);
+	color: var(--alarm);
+	background: var(--paper);
+	font-family: var(--font-ui);
+	padding: 0.6rem 1rem;
+	margin-bottom: 1rem;
+}
+
+.empty-state {
+	color: var(--text-muted);
+	text-align: center;
+	padding: 3rem 1rem;
+}
+
+.field {
+	margin-bottom: 1rem;
+}
+
+.breadcrumb {
+	font-size: 15px;
+	margin-bottom: 0.75rem;
+}
+
+.section-heading {
+	font-family: var(--font-ui);
+	font-size: var(--text-label);
+	letter-spacing: 0.06em;
+	text-transform: uppercase;
+	margin: 1.5rem 0 0.6rem;
+	padding: 4px 10px;
+	background: var(--head);
+	border: var(--line);
+}
+
+.meta-card {
+	padding: 1rem 1.25rem;
+}
+
+.role-pill {
+	display: inline-flex;
+	align-items: center;
+	padding: 0 9px;
+	border: var(--line);
+	border-radius: var(--radius-pill);
+	font-family: var(--font-ui);
+	font-size: var(--text-label);
+	letter-spacing: 0.04em;
+	line-height: 1.35;
+	white-space: nowrap;
+	background: var(--paper);
+}
+.role-pill.focus {
+	background: var(--sel-bg);
+	color: var(--sel-fg);
+}
+.role-pill.passive {
+	background: repeating-linear-gradient(135deg, var(--paper) 0 3px, var(--desk-dot) 3px 5px);
+}
+.role-pill.resting {
+	border-style: dotted;
+}
+.role-pill.outside {
+	border-style: dashed;
+	background: repeating-linear-gradient(135deg, var(--paper) 0 5px, var(--ash-soft) 5px 6px);
+}
+
+.season-progress {
+	position: relative;
+	height: 18px;
+	border: var(--line);
+	background: var(--paper);
+	overflow: hidden;
+}
+.season-progress > span {
+	position: absolute;
+	inset: 0 auto 0 0;
+	background: var(--ink);
+}
+

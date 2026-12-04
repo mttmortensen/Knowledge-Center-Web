@@ -1,3 +1,8 @@
+<!--
+	Seasons (board "Seasons · List"): the timeline across the top, the seasons as
+	rows (↑↓ to move, ⏎ to open), and "How seasons work" beside them.
+	A planned season can be started from its row when nothing else is active.
+-->
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
@@ -7,13 +12,17 @@
 	import { formatDay, formatRange } from '$lib/seasons/stats';
 	import type { Season } from '$lib/types/api';
 	import SeasonTimeline from '$lib/components/seasons/SeasonTimeline.svelte';
+	import SeasonsHelp from '$lib/components/seasons/SeasonsHelp.svelte';
+	import { Button, Desk, Pill, RowCursor, Window, useKeys } from '$lib/wb';
 
 	let seasons = $state<Season[]>([]);
 	let loading = $state(true);
 	let error = $state('');
 	let starting = $state<number | null>(null);
 
+	const cursor = new RowCursor('.season');
 	const hasActive = $derived(seasons.some((s) => s.Status === 'Active'));
+	const activeCount = $derived(seasons.filter((s) => s.Status === 'Active').length);
 
 	async function load() {
 		loading = true;
@@ -52,102 +61,161 @@
 		if (s.Status === 'Ended') return `${s.DaysElapsed} days · ${roles}`;
 		return `${s.DaysPlanned} days · starts ${formatDay(s.PlannedStart)} · ${roles}`;
 	}
+
+	useKeys(() => [
+		...cursor.keys('Open season'),
+		{ key: 'F2', label: 'Plan a season', run: () => goto('/seasons/new'), disabled: auth.isDemo },
+		{ key: 'Esc', label: 'Back', run: () => history.back() }
+	]);
 </script>
 
-<div class="container">
-	<div class="row-between">
-		<h1>Seasons</h1>
-		{#if auth.isDemo}
-			<button class="primary" disabled>Plan a season</button>
-		{:else}
-			<a href="/seasons/new"><button class="primary">Plan a season</button></a>
-		{/if}
-	</div>
+<Desk>
+	{#if error}<p class="problem wide">{error}</p>{/if}
 
-	{#if error}
-		<div class="error-banner">{error}</div>
+	{#if !loading && seasons.length > 0}
+		<div class="desk-row">
+			<div class="desk-col" style="--basis:100%">
+				<Window title="Seasons · Timeline">
+					<div class="pad"><SeasonTimeline {seasons} /></div>
+				</Window>
+			</div>
+		</div>
 	{/if}
 
-	{#if loading}
-		<p class="muted">Loading…</p>
-	{:else if seasons.length === 0}
-		<div class="card empty-state">
-			<p>No seasons yet.</p>
-			<p class="muted">
-				A season gives one or two domains your main attention for a few weeks, and keeps the rest
-				passive or resting.
-			</p>
-		</div>
-	{:else}
-		<SeasonTimeline {seasons} />
-
-		<div class="card season-list">
-			{#each seasons as s (s.SeasonId)}
-				<div class="season-row">
-					<div class="info">
-						<div class="row">
-							<span class="tag-pill status {s.Status.toLowerCase()}">{s.Status}</span>
-							<a class="name" href="/seasons/{s.SeasonId}">{s.Name}</a>
-						</div>
-						<div class="muted">{formatRange(s)} · {summary(s)}</div>
-					</div>
-					<div class="row">
-						{#if s.Status === 'Planned' && !hasActive}
-							<button
-								class="primary"
-								onclick={() => start(s)}
-								disabled={auth.isDemo || s.FocusCount === 0 || starting !== null}
-								title={s.FocusCount === 0 ? 'Add a Focus domain before starting' : undefined}
-							>
-								{starting === s.SeasonId ? 'Starting…' : 'Start'}
-							</button>
-						{/if}
-						<a href="/seasons/{s.SeasonId}"><button>Open</button></a>
+	<div class="desk-row">
+		<div class="desk-col" style="--basis:620px; --grow:1.4">
+			<Window title="Seasons">
+				{#snippet status()}{seasons.length} {seasons.length === 1 ? 'season' : 'seasons'} · {activeCount} active{/snippet}
+				<div class="win-head">
+					<h1>Seasons</h1>
+					<div class="end">
+						<Button variant="default" href="/seasons/new" disabled={auth.isDemo}>Plan a season</Button>
 					</div>
 				</div>
-			{/each}
+				{#if auth.isDemo}<p class="note">Planning and starting seasons are disabled in demo mode.</p>{/if}
+
+				{#if loading}
+					<p class="empty">Loading…</p>
+				{:else if seasons.length === 0}
+					<p class="empty">
+						No seasons yet. A season gives one or two domains your main attention for a few weeks, and keeps the
+						rest passive or resting.
+					</p>
+				{:else}
+					<div class="rows" {@attach cursor.attach}>
+						{#each seasons as s (s.SeasonId)}
+							<div class="season">
+								<span class="state">
+									{#if s.Status === 'Active' && s.IsOverdue}
+										<Pill status="Active" title="Past its planned end">Overdue</Pill>
+									{:else}
+										<Pill status={s.Status}>{s.Status}</Pill>
+									{/if}
+								</span>
+								<span class="info">
+									<a class="name" href="/seasons/{s.SeasonId}">{s.Name}</a>
+									<span class="sub">{formatRange(s)} · {summary(s)}</span>
+								</span>
+								<span class="buttons">
+									{#if s.Status === 'Planned' && !hasActive}
+										<Button
+											small
+											variant="default"
+											onclick={() => start(s)}
+											disabled={auth.isDemo || s.FocusCount === 0 || starting !== null}
+											title={s.FocusCount === 0 ? 'Add a Focus domain before starting' : undefined}
+										>
+											{starting === s.SeasonId ? 'Starting…' : 'Start'}
+										</Button>
+									{/if}
+									<Button small href="/seasons/{s.SeasonId}">Open</Button>
+								</span>
+							</div>
+						{/each}
+					</div>
+				{/if}
+			</Window>
 		</div>
-		{#if auth.isDemo}
-			<p class="muted">Planning and starting seasons are disabled in demo mode.</p>
-		{/if}
-	{/if}
-</div>
+		<div class="desk-col" style="--basis:380px">
+			<SeasonsHelp />
+		</div>
+	</div>
+</Desk>
 
 <style>
-	.season-list {
-		padding-top: 0.25rem;
-		padding-bottom: 0.25rem;
+	.wide {
+		width: 100%;
 	}
-	.season-row {
-		display: flex;
-		justify-content: space-between;
+	.pad {
+		padding: 16px 18px;
+	}
+	.win-head {
+		border-bottom: var(--line);
+	}
+	.note {
+		margin: 0;
+		padding: 8px 14px;
+		border-bottom: var(--line-dotted);
+		background: var(--note);
+		font-family: var(--font-ui);
+		font-size: 15px;
+	}
+	.season {
+		display: grid;
+		grid-template-columns: 110px minmax(0, 1fr) auto;
+		gap: 10px;
 		align-items: center;
-		flex-wrap: wrap;
-		gap: 0.75rem;
-		padding: 0.8rem 0;
-		border-top: 1px solid var(--border);
+		padding: 10px 14px;
+		border-bottom: var(--line-dotted);
+		font-family: var(--font-ui);
 	}
-	.season-row:first-child {
-		border-top: 0;
+	.season:last-child {
+		border-bottom: 0;
+	}
+	.season:hover {
+		background: var(--head);
+	}
+	/* The keyboard cursor inverts the row; pills keep their pattern on a paper ring. */
+	.season:global(.cursor),
+	.season:global(.cursor):hover {
+		background: var(--sel-bg);
+		color: var(--sel-fg);
+	}
+	.season:global(.cursor) a {
+		color: inherit;
+	}
+	.season:global(.cursor) :global(.pill) {
+		box-shadow: 0 0 0 2px var(--sel-fg);
 	}
 	.info {
 		display: flex;
 		flex-direction: column;
-		gap: 0.25rem;
+		gap: 2px;
 		min-width: 0;
 	}
 	.name {
-		color: var(--text);
-		font-weight: 600;
-	}
-	.status.active {
-		color: var(--success);
-		border-color: var(--success);
-	}
-	.status.planned {
-		border-style: dashed;
-	}
-	a:hover button {
+		color: inherit;
+		font-size: 19px;
+		font-weight: 700;
 		text-decoration: none;
+	}
+	.name:hover {
+		text-decoration: underline;
+	}
+	.sub {
+		font-size: 15px;
+	}
+	.buttons {
+		display: flex;
+		gap: 8px;
+		justify-content: flex-end;
+	}
+	@media (max-width: 560px) {
+		.season {
+			grid-template-columns: minmax(0, 1fr);
+		}
+		.buttons {
+			justify-content: flex-start;
+		}
 	}
 </style>

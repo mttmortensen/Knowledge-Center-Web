@@ -8,6 +8,9 @@
 	import { ANY, matchesQuery, matchesSelect, type FilterSelect } from '$lib/utils/tableFilter';
 	import type { KnowledgeNode, ActionItem } from '$lib/types/api';
 	import { onMount } from 'svelte';
+	import { goto } from '$app/navigation';
+	import GroupBar from '$lib/components/GroupBar.svelte';
+	import { Button, Desk, Pill, RowCursor, Window, ask, useKeys } from '$lib/wb';
 
 	type NodeGroup = { node: KnowledgeNode; actions: ActionItem[] };
 
@@ -99,9 +102,16 @@
 		bulk('Completed', selectedShown.filter((a) => a.Status === 'Open'), (id) => actionsApi.complete(id));
 	const reopenSelected = () =>
 		bulk('Reopened', selectedShown.filter((a) => a.Status === 'Completed'), (id) => actionsApi.reopen(id));
-	function deleteSelected() {
+	async function deleteSelected() {
 		const n = selectedShown.length;
-		if (!confirm(`Permanently delete ${n} ${n === 1 ? 'action' : 'actions'}? This cannot be undone.`)) return;
+		const yes = await ask({
+			title: `Delete ${n} ${n === 1 ? 'action' : 'actions'}?`,
+			body: `Permanently delete ${n} ${n === 1 ? 'action' : 'actions'}? This cannot be undone.`,
+			confirm: 'Delete',
+			cancel: 'Keep them',
+			danger: true
+		});
+		if (!yes) return;
 		bulk('Deleted', selectedShown, (id) => actionsApi.delete(id));
 	}
 
@@ -127,125 +137,129 @@
 	onMount(load);
 
 	let collapsed = $state<Record<number, boolean>>({});
-	function toggleGroup(nodeId: number) {
-		collapsed[nodeId] = !collapsed[nodeId];
+
+	const cursor = new RowCursor();
+	let filterBar: FilterBar | undefined = $state();
+	// Open is the landing filter, so "Clear" (and Esc) only light up past that.
+	const filtering = $derived(search.trim() !== '' || filters.node !== ANY || filters.status !== 'Open');
+	function clearFilters() {
+		filterBar?.clear();
+		filters.status = 'Open';
 	}
+	useKeys(() => [
+		{ key: 'F2', label: 'New action', run: () => goto('/actions/new') },
+		...cursor.keys('Open action', { checkable: true }),
+		{ key: 'Esc', label: 'Clear filters', run: clearFilters, disabled: !filtering }
+	]);
+
+	const openCount = $derived(knownActions.filter((a) => a.Status === 'Open').length);
 </script>
 
-<div class="container">
-	<div class="row-between">
-		<h1>Actions</h1>
-		<a href="/actions/new"><button class="primary">New action</button></a>
+<Desk>
+	<div class="desk-col" style="--basis:900px; --grow:3">
+		<Window title="Actions">
+			{#snippet status()}{openCount} open · {knownActions.length - openCount} closed{#if bulkNotice}
+					· {bulkNotice}{/if}{/snippet}
+			{#snippet statusEnd()}grouped by knowledge node{/snippet}
+			<div class="win-head">
+				<h1>Actions</h1>
+				<span class="end"><Button variant="default" href="/actions/new">New action</Button></span>
+			</div>
+
+			{#if error}<p class="problem inset">{error}</p>{/if}
+
+			{#if loading}
+				<p class="empty">Loading…</p>
+			{:else if knownActions.length === 0}
+				<p class="empty">No actions yet.</p>
+			{:else}
+				<FilterBar
+					bind:this={filterBar}
+					bind:search
+					bind:values={filters}
+					selects={filterSelects}
+					placeholder="Search action text…"
+					searchLabel="Search actions"
+					shown={visibleActions.length}
+					total={knownActions.length}
+					itemLabel="actions"
+				/>
+				<BulkBar
+					count={selectedShown.length}
+					shown={visibleActions.length}
+					itemLabel="actions"
+					busy={bulkBusy}
+					onselectall={() => visibleActions.forEach((a) => selected.add(a.Id))}
+					onclear={() => selected.clear()}
+				>
+					<button
+						type="button"
+						onclick={completeSelected}
+						disabled={bulkBusy || !selectedShown.some((a) => a.Status === 'Open')}>Mark complete</button
+					>
+					<button
+						type="button"
+						onclick={reopenSelected}
+						disabled={bulkBusy || !selectedShown.some((a) => a.Status === 'Completed')}>Reopen</button
+					>
+					<button type="button" class="danger" onclick={deleteSelected} disabled={bulkBusy}>Delete</button>
+				</BulkBar>
+				<div class="groups" {@attach cursor.attach}>
+					{#each groups as group (group.node.Id)}
+						<section>
+							<GroupBar
+								title={group.node.Title}
+								href="/nodes/{group.node.Id}"
+								count={group.actions.length}
+								bind:collapsed={collapsed[group.node.Id]}
+							/>
+							{#if !collapsed[group.node.Id]}<ActionTable actions={group.actions} {selected} />{/if}
+						</section>
+					{:else}
+						<p class="empty">No actions match these filters.</p>
+					{/each}
+				</div>
+			{/if}
+		</Window>
 	</div>
 
-	{#if error}
-		<div class="error-banner">{error}</div>
-	{/if}
-
-	{#if loading}
-		<p class="muted">Loading…</p>
-	{:else if knownActions.length === 0}
-		<div class="empty-state">No actions yet.</div>
-	{:else}
-		<FilterBar
-			bind:search
-			bind:values={filters}
-			selects={filterSelects}
-			placeholder="Search action text…"
-			searchLabel="Search actions"
-			shown={visibleActions.length}
-			total={knownActions.length}
-			itemLabel="actions"
-		/>
-		{#if bulkNotice}
-			<p class="muted bulk-notice">{bulkNotice}</p>
-		{/if}
-		<BulkBar
-			count={selectedShown.length}
-			shown={visibleActions.length}
-			itemLabel="actions"
-			busy={bulkBusy}
-			onselectall={() => visibleActions.forEach((a) => selected.add(a.Id))}
-			onclear={() => selected.clear()}
-		>
-			<button type="button" class="primary" onclick={completeSelected}
-				disabled={bulkBusy || !selectedShown.some((a) => a.Status === 'Open')}>Mark complete</button>
-			<button type="button" onclick={reopenSelected}
-				disabled={bulkBusy || !selectedShown.some((a) => a.Status === 'Completed')}>Reopen</button>
-			<button type="button" class="danger" onclick={deleteSelected} disabled={bulkBusy}>Delete</button>
-		</BulkBar>
-		{#if groups.length === 0}
-			<div class="empty-state">No actions match these filters.</div>
-		{:else}
-			{#each groups as group (group.node.Id)}
-				<section class="group">
-					<div class="group-header-row">
-						<button
-							type="button"
-							class="chevron-btn"
-							onclick={() => toggleGroup(group.node.Id)}
-							aria-expanded={!collapsed[group.node.Id]}
-							aria-label={collapsed[group.node.Id] ? 'Expand section' : 'Collapse section'}
-						>
-							<span class="chevron" class:collapsed={collapsed[group.node.Id]}>▾</span>
-						</button>
-						<h2 class="group-header">
-							<a href="/nodes/{group.node.Id}">{group.node.Title}</a>
-						</h2>
-						<span class="group-count muted">{group.actions.length}</span>
-					</div>
-					{#if !collapsed[group.node.Id]}
-						<ActionTable actions={group.actions} {selected} />
-					{/if}
-				</section>
-			{/each}
-		{/if}
-	{/if}
-</div>
+	<div class="desk-col" style="--basis:280px; --grow:0">
+		<Window title="Status">
+			<div class="legend">
+				<span><Pill status="open">Open</Pill> still to do</span>
+				<span><Pill status="closed">Closed</Pill> done</span>
+				<p>Actions belong to a Knowledge Node. The list groups them by node; ▾ folds a group.</p>
+			</div>
+		</Window>
+	</div>
+</Desk>
 
 <style>
-	.group {
-		margin-bottom: 2rem;
+	.inset {
+		margin: 0 14px 12px;
 	}
-	.bulk-notice {
-		margin: 0 0 0.5rem;
-		font-size: 0.85rem;
+	.groups {
+		border-top: var(--line);
 	}
-	.group-header-row {
+	.legend {
+		padding: 14px 16px;
+		display: flex;
+		flex-direction: column;
+		gap: 10px;
+		font-family: var(--font-ui);
+		font-size: 16px;
+	}
+	.legend span {
 		display: flex;
 		align-items: center;
-		gap: 0.5rem;
-		margin-bottom: 0.5rem;
-		padding-bottom: 0.4rem;
-		border-bottom: 1px solid var(--border);
+		gap: 10px;
 	}
-	.group-header {
+	.legend p {
 		margin: 0;
-	}
-	.group-header a {
-		color: var(--text);
-	}
-	.group-count {
-		margin-left: auto;
-		font-size: 0.85rem;
-	}
-	.chevron-btn {
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-		background: none;
-		border: none;
-		padding: 0.2rem;
-		margin: -0.2rem;
-		cursor: pointer;
-		line-height: 1;
-	}
-	.chevron {
-		display: inline-block;
-		color: var(--text-muted);
-		transition: transform 0.15s ease;
-	}
-	.chevron.collapsed {
-		transform: rotate(-90deg);
+		padding-top: 10px;
+		border-top: var(--line-dotted);
+		font-family: var(--font-read);
+		font-size: 12px;
+		line-height: 1.5;
 	}
 </style>

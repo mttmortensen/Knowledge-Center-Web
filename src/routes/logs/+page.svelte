@@ -5,12 +5,18 @@
 	import LogTable from '$lib/components/LogTable.svelte';
 	import FilterBar from '$lib/components/FilterBar.svelte';
 	import { ANY, matchesQuery, matchesSelect, type FilterSelect } from '$lib/utils/tableFilter';
-	import type { KnowledgeNode, LogEntry } from '$lib/types/api';
-	import { onMount } from 'svelte';
+	import type { Domain, KnowledgeNode, LogEntry } from '$lib/types/api';
+	import { onMount, tick } from 'svelte';
+	import { goto } from '$app/navigation';
+	import { domainsApi } from '$lib/api/domains';
+	import GroupBar from '$lib/components/GroupBar.svelte';
+	import LogColumns from '$lib/components/LogColumns.svelte';
+	import { Button, Desk, RowCursor, Segmented, Window, useKeys, type KeyBinding } from '$lib/wb';
 
 	type NodeGroup = { node: KnowledgeNode; logs: LogEntry[] };
 
 	let nodes = $state<KnowledgeNode[]>([]);
+	let domains = $state<Domain[]>([]);
 	let logs = $state<LogEntry[]>([]);
 	let loading = $state(true);
 	let error = $state('');
@@ -90,6 +96,8 @@
 			]);
 			nodes = nodesResult;
 			logs = logsResult;
+			// Only the column view needs domains; a failure just leaves it to the list.
+			domains = await domainsApi.getAll().catch(() => []);
 		} catch (err) {
 			error = err instanceof Error ? err.message : 'Failed to load logs.';
 		} finally {
@@ -100,104 +108,139 @@
 	onMount(load);
 
 	let collapsed = $state<Record<number, boolean>>({});
-	function toggleGroup(nodeId: number) {
-		collapsed[nodeId] = !collapsed[nodeId];
+
+	// Two views of the same logs: the board's Finder-style columns, or the
+	// filterable list grouped by node. A ?tag= link (dashboard) opens the list,
+	// already filtered; ?view= keeps the choice in the address.
+	type View = 'columns' | 'list';
+	let view = $state<View>(
+		page.url.searchParams.get('view') === 'list' || page.url.searchParams.has('tag') ? 'list' : 'columns'
+	);
+	let path = $state('Domains');
+	function setView(next: View) {
+		view = next;
+		const url = new URL(page.url);
+		url.searchParams.set('view', next);
+		return goto(url, { replaceState: true, keepFocus: true, noScroll: true });
 	}
+	async function find() {
+		// Wait for the list (and the address change) to land before focusing its search.
+		if (view !== 'list') await setView('list');
+		await tick();
+		document.querySelector<HTMLInputElement>('.filter-bar input[type="search"]')?.focus();
+	}
+
+	const cursor = new RowCursor();
+	let filterBar: FilterBar | undefined = $state();
+	const filtering = $derived(search.trim() !== '' || Object.values(filters).some((v) => v !== ANY));
+	// Shared by both views; the column view adds its arrows (see LogColumns).
+	const pageKeys = $derived<KeyBinding[]>([
+		{ key: 'F2', label: 'New log', run: () => goto('/logs/new') },
+		{ key: 'F3', label: 'Find', run: find }
+	]);
+	useKeys(() => [
+		...pageKeys,
+		...cursor.keys('Open log'),
+		{ key: 'Esc', label: 'Clear filters', run: () => filterBar?.clear(), disabled: !filtering }
+	]);
 </script>
 
-<div class="container">
-	<div class="row-between">
-		<h1>Logs</h1>
-		<a href="/logs/new"><button class="primary">New log entry</button></a>
+<Desk>
+	<div class="desk-col" style="--basis:1100px">
+		<Window title="Logs">
+			{#snippet status()}{loading
+					? 'Loading…'
+					: view === 'list'
+						? `${visibleLogs.length} ${visibleLogs.length === 1 ? 'entry' : 'entries'} in ${groups.length} ${groups.length === 1 ? 'node' : 'nodes'}`
+						: path}{/snippet}
+			{#snippet statusEnd()}{knownLogs.length} logs in {new Set(knownLogs.map((l) => l.NodeId)).size} nodes{/snippet}
+			<div class="toolbar">
+				<div class="path" aria-live="polite">
+					{view === 'columns' ? path : filtering ? `Filtered · ${visibleLogs.length} entries` : 'All logs, by node'}
+				</div>
+				<Segmented
+					label="View"
+					options={[
+						{ value: 'columns', label: 'Columns' },
+						{ value: 'list', label: 'List' }
+					]}
+					value={view}
+					onchange={(v) => setView(v as View)}
+				/>
+				<Button onclick={find}>Find…</Button>
+				<Button variant="default" href="/logs/new">New log</Button>
+			</div>
+
+			{#if error}<p class="problem inset">{error}</p>{/if}
+
+			{#if loading}
+				<p class="empty">Loading…</p>
+			{:else if knownLogs.length === 0}
+				<p class="empty">No log entries yet.</p>
+			{:else if view === 'columns'}
+				<LogColumns {domains} {nodes} logs={knownLogs} keys={pageKeys} bind:path />
+			{:else}
+				<div class="list-filters">
+					<FilterBar
+						bind:this={filterBar}
+						bind:search
+						bind:values={filters}
+						selects={filterSelects}
+						placeholder="Search title, content, or tag…"
+						searchLabel="Search log entries"
+						shown={visibleLogs.length}
+						total={knownLogs.length}
+						itemLabel="entries"
+					/>
+				</div>
+				<div class="groups" {@attach cursor.attach}>
+					{#each groups as group (group.node.Id)}
+						<section>
+							<GroupBar
+								title={group.node.Title}
+								href="/nodes/{group.node.Id}"
+								count={group.logs.length}
+								bind:collapsed={collapsed[group.node.Id]}
+							/>
+							{#if !collapsed[group.node.Id]}<LogTable logs={group.logs} />{/if}
+						</section>
+					{:else}
+						<p class="empty">No log entries match these filters.</p>
+					{/each}
+				</div>
+			{/if}
+		</Window>
 	</div>
-
-	{#if error}
-		<div class="error-banner">{error}</div>
-	{/if}
-
-	{#if loading}
-		<p class="muted">Loading…</p>
-	{:else if knownLogs.length === 0}
-		<div class="empty-state">No log entries yet.</div>
-	{:else}
-		<FilterBar
-			bind:search
-			bind:values={filters}
-			selects={filterSelects}
-			placeholder="Search title, content, or tag…"
-			searchLabel="Search log entries"
-			shown={visibleLogs.length}
-			total={knownLogs.length}
-			itemLabel="entries"
-		/>
-		{#if groups.length === 0}
-			<div class="empty-state">No log entries match these filters.</div>
-		{:else}
-			{#each groups as group (group.node.Id)}
-				<section class="group">
-					<div class="group-header-row">
-						<button
-							type="button"
-							class="chevron-btn"
-							onclick={() => toggleGroup(group.node.Id)}
-							aria-expanded={!collapsed[group.node.Id]}
-							aria-label={collapsed[group.node.Id] ? 'Expand section' : 'Collapse section'}
-						>
-							<span class="chevron" class:collapsed={collapsed[group.node.Id]}>▾</span>
-						</button>
-						<h2 class="group-header">
-							<a href="/nodes/{group.node.Id}">{group.node.Title}</a>
-						</h2>
-						<span class="group-count muted">{group.logs.length}</span>
-					</div>
-					{#if !collapsed[group.node.Id]}
-						<LogTable logs={group.logs} />
-					{/if}
-				</section>
-			{/each}
-		{/if}
-	{/if}
-</div>
+</Desk>
 
 <style>
-	.group {
-		margin-bottom: 2rem;
-	}
-	.group-header-row {
+	.toolbar {
 		display: flex;
+		flex-wrap: wrap;
 		align-items: center;
-		gap: 0.5rem;
-		margin-bottom: 0.5rem;
-		padding-bottom: 0.4rem;
-		border-bottom: 1px solid var(--border);
+		gap: 10px 14px;
+		padding: 10px 14px;
+		border-bottom: var(--line);
 	}
-	.group-header {
-		margin: 0;
+	.path {
+		flex: 1 1 280px;
+		min-width: 0;
+		padding: 4px 12px;
+		border: var(--line);
+		background: var(--field);
+		font-family: var(--font-ui);
+		font-size: 17px;
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
 	}
-	.group-header a {
-		color: var(--text);
+	.inset {
+		margin: 12px 14px 0;
 	}
-	.group-count {
-		margin-left: auto;
-		font-size: 0.85rem;
+	.list-filters {
+		padding-top: 12px;
 	}
-	.chevron-btn {
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-		background: none;
-		border: none;
-		padding: 0.2rem;
-		margin: -0.2rem;
-		cursor: pointer;
-		line-height: 1;
-	}
-	.chevron {
-		display: inline-block;
-		color: var(--text-muted);
-		transition: transform 0.15s ease;
-	}
-	.chevron.collapsed {
-		transform: rotate(-90deg);
+	.groups {
+		border-top: var(--line);
 	}
 </style>

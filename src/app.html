@@ -4,6 +4,21 @@
 		<meta charset="utf-8" />
 		<meta name="viewport" content="width=device-width, initial-scale=1" />
 		<meta name="text-scale" content="scale" />
+		<script>
+			// Set the theme before first paint so a reload never flashes the wrong one.
+			// Mirrors src/lib/stores/theme.svelte.ts; keep the id list in step with THEMES.
+			(function () {
+				var ids = ['workbench', 'classic'];
+				var id = 'workbench';
+				try {
+					var picked = localStorage.getItem('kc.theme');
+					var fallback = localStorage.getItem('kc.theme.default');
+					if (ids.indexOf(picked) >= 0) id = picked;
+					else if (ids.indexOf(fallback) >= 0) id = fallback;
+				} catch (e) {}
+				document.documentElement.dataset.theme = id;
+			})();
+		</script>
 		%sveltekit.head%
 	</head>
 	<body data-sveltekit-preload-data="hover">

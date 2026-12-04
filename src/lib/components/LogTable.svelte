@@ -42,28 +42,26 @@
 	import SortHeader from './SortHeader.svelte';
 	import TableSortBar from './TableSortBar.svelte';
 	import { ariaSort } from '$lib/utils/tableSort';
+	import { Pill } from '$lib/wb';
 
 	let { logs, sort = $bindable(defaultLogSort) }: { logs: LogEntry[]; sort?: SortState } = $props();
 
 	const rows = $derived(sortLogs(logs, sort));
 </script>
 
-<!-- container-type here so the tables below switch to their card layout
-     on the width of their container, not the viewport — ActionTable also lives
-     in the dashboard's narrow sidebar card. -->
 <div class="table-wrap">
 	<TableSortBar columns={logSortColumns} bind:sort />
 
-	<table class="log-table">
+	<table class="kc-table">
 		<thead>
 			<tr>
-				<th class="col-entry" aria-sort={ariaSort(sort, 'entry')}>
+				<th aria-sort={ariaSort(sort, 'entry')}>
 					<SortHeader label="Entry" sortKey="entry" bind:sort />
 				</th>
 				<th class="col-tags" aria-sort={ariaSort(sort, 'tags')}>
 					<SortHeader label="Tags" sortKey="tags" bind:sort />
 				</th>
-				<th class="col-date" aria-sort={ariaSort(sort, 'date')}>
+				<th class="fit" aria-sort={ariaSort(sort, 'date')}>
 					<SortHeader label="Date" sortKey="date" dir="desc" align="right" bind:sort />
 				</th>
 			</tr>
@@ -71,21 +69,17 @@
 		<tbody>
 			{#each rows as log (log.LogId)}
 				<tr onclick={() => goto(`/logs/${log.LogId}`)}>
-					<td class="col-entry">
-						<a class:has-title={!!log.Title} href="/logs/{log.LogId}">{entryLabel(log)}</a>
+					<td class="col-entry main">
+						<a class:untitled={!log.Title} href="/logs/{log.LogId}">{entryLabel(log)}</a>
 					</td>
-					<td class="col-tags" class:no-tags={log.Tags.length === 0} data-label="Tags">
+					<td class="col-tags" data-label={log.Tags.length ? 'Tags' : undefined}>
 						{#if log.Tags.length > 0}
-							<div class="tag-row">
-								{#each log.Tags as tag (tag.TagId)}
-									<span class="tag-pill">{tag.Name}</span>
-								{/each}
-							</div>
+							<span class="tag-row">
+								{#each log.Tags as tag (tag.TagId)}<Pill size="sm">{tag.Name}</Pill>{/each}
+							</span>
 						{/if}
 					</td>
-					<td class="col-date muted" data-label="Date"
-						>{new Date(log.EntryDate).toLocaleDateString()}</td
-					>
+					<td class="num" data-label="Date">{new Date(log.EntryDate).toLocaleDateString()}</td>
 				</tr>
 			{/each}
 		</tbody>
@@ -93,111 +87,28 @@
 </div>
 
 <style>
-	.table-wrap {
-		container: kc-table / inline-size;
-	}
-	.log-table {
-		width: 100%;
-		border-collapse: collapse;
-	}
-	.log-table th {
-		text-align: left;
-		font-size: 0.8rem;
-		color: var(--text-muted);
-		font-weight: 600;
-		/* No padding: the SortHeader button inside fills the cell and carries it. */
-		padding: 0;
-		border-bottom: 1px solid var(--border);
-	}
-	.log-table td {
-		padding: 0.5rem 0.75rem;
-		border-bottom: 1px solid var(--border);
-		vertical-align: middle;
-	}
-	.log-table tbody tr {
-		cursor: pointer;
-	}
-	.log-table tbody tr:hover {
-		background: var(--bg-hover);
-	}
 	.col-entry {
-		width: 45%;
 		max-width: 0;
 	}
-	.col-entry a {
-		display: block;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-		color: var(--text);
-	}
-	.col-entry a:hover {
-		text-decoration: none;
+	/* An untitled log shows the start of its text: in the reading face. */
+	.col-entry a.untitled {
+		font-family: var(--font-read);
+		font-size: 13px;
 	}
 	.col-tags {
-		width: 45%;
+		width: 34%;
 	}
 	.tag-row {
 		display: flex;
 		flex-wrap: wrap;
-		gap: 0.3rem;
+		gap: 4px;
 	}
-	.col-date {
-		width: 1%;
-		white-space: nowrap;
-		text-align: right;
-	}
-
 	@container kc-table (max-width: 640px) {
-		.log-table thead {
-			display: none;
-		}
-		.log-table,
-		.log-table tbody,
-		.log-table tr,
-		.log-table td {
-			display: block;
-			width: 100%;
-		}
-		.log-table tr {
-			border: 1px solid var(--border);
-			border-radius: var(--radius);
-			padding: 0.75rem 0.85rem;
-			margin-bottom: 0.6rem;
-		}
-		.log-table td {
-			border-bottom: none;
-			padding: 0.3rem 0;
-		}
 		.col-entry {
 			max-width: none;
-			padding-bottom: 0.5rem !important;
-			border-bottom: 1px solid var(--border) !important;
-			margin-bottom: 0.35rem;
 		}
-		.col-entry a {
-			white-space: normal;
-			overflow: visible;
-		}
-		.col-entry a.has-title {
-			font-weight: 600;
-		}
-		.log-table td.col-tags.no-tags {
-			display: none;
-		}
-		.log-table td:not(.col-entry) {
-			display: flex;
-			align-items: center;
-			justify-content: space-between;
-			text-align: left;
-			gap: 0.75rem;
-		}
-		.log-table td::before {
-			content: attr(data-label);
-			font-size: 0.75rem;
-			color: var(--text-muted);
-			font-weight: 600;
-			flex-shrink: 0;
+		.col-tags {
+			width: 100%;
 		}
 	}
 </style>

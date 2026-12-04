@@ -1,0 +1,241 @@
+/*
+ * Data tables, Workbench style: a real <table> (sortable headers, checkboxes,
+ * screen-reader structure) dressed as a window list.
+ *
+ *   head row   uppercase label size on the header colour, solid rule below
+ *   body rows  Pixelify, 40px tall, dotted divider below, edge to edge
+ *   hover      header colour · keyboard cursor (RowCursor): inverted
+ *
+ * Put class="kc-table" on the <table> and wrap it in .table-wrap, which makes it a
+ * size container: below 640px of container width each row folds into a stacked
+ * block with labels from the cells' data-label. Per-table files only set column
+ * widths and anything special to that table.
+ */
+
+.table-wrap {
+	container: kc-table / inline-size;
+	min-width: 0;
+}
+.table-wrap.slim {
+	container: kc-slim / inline-size;
+}
+
+.kc-table {
+	width: 100%;
+	border-collapse: collapse;
+	font-family: var(--font-ui);
+	font-size: var(--text-ui);
+}
+
+.kc-table th {
+	padding: 0; /* the SortHeader button inside carries the padding */
+	background: var(--head);
+	border-bottom: var(--line);
+	font-size: var(--text-label);
+	font-weight: 400;
+	letter-spacing: 0.06em;
+	text-transform: uppercase;
+	text-align: left;
+	white-space: nowrap;
+}
+.kc-table th.plain {
+	padding: 5px 14px;
+}
+
+.kc-table td {
+	height: var(--row-h);
+	padding: 4px 14px;
+	border-bottom: var(--line-dotted);
+	vertical-align: middle;
+}
+.kc-table tbody tr:last-child td {
+	border-bottom: 0;
+}
+.kc-table tbody tr {
+	cursor: pointer;
+}
+.kc-table tbody tr:hover {
+	background: var(--head);
+}
+/* A table whose rows don't open anything (timer history): no hover, no hand. */
+.kc-table.static tbody tr {
+	cursor: default;
+}
+.kc-table.static tbody tr:hover {
+	background: none;
+}
+/* The keyboard cursor (and the mouse, once you've used the keys): inverted. */
+.kc-table tbody tr.cursor,
+.kc-table tbody tr.cursor:hover {
+	background: var(--sel-bg);
+	color: var(--sel-fg);
+}
+.kc-table tbody tr.cursor td {
+	border-bottom-color: var(--sel-bg);
+}
+.kc-table tbody tr.cursor a,
+.kc-table tbody tr.cursor .muted {
+	color: inherit;
+}
+/* Pills keep their own paper and ink on the inverted row; a solid one gets a
+   paper ring so it doesn't melt into the selection. */
+.kc-table tbody tr.cursor .pill {
+	color: var(--ink);
+}
+.kc-table tbody tr.cursor .pill.solid {
+	color: var(--sel-fg);
+	box-shadow: 0 0 0 2px var(--sel-fg);
+}
+
+/* Workbench has no grey text: secondary cells stay ink, just smaller. */
+.kc-table .muted {
+	color: inherit;
+}
+.kc-table td a {
+	color: inherit;
+	text-decoration: none;
+}
+.kc-table td a:hover {
+	background: none;
+	color: inherit;
+	text-decoration: underline;
+}
+/* The main link in a row: one line, ellipsis. */
+.kc-table .main a,
+.kc-table a.main {
+	display: block;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+/* In a half-width window a long title wraps instead of pushing the numbers out. */
+.table-wrap.slim .kc-table a.main {
+	white-space: normal;
+}
+.kc-table .read {
+	font-family: var(--font-read);
+	font-size: 13px;
+}
+.kc-table .num {
+	width: 1%;
+	text-align: right;
+	white-space: nowrap;
+	font-variant-numeric: tabular-nums;
+}
+.kc-table .fit {
+	width: 1%;
+	white-space: nowrap;
+}
+.kc-table .col-select {
+	width: 40px;
+	padding: 0 0 0 14px;
+	text-align: left;
+}
+.kc-table th.col-select {
+	padding: 5px 0 5px 14px;
+}
+.kc-table .col-select input {
+	margin: 0;
+	vertical-align: middle;
+}
+
+@container kc-table (max-width: 640px) {
+	.kc-table thead {
+		display: none;
+	}
+	.kc-table,
+	.kc-table tbody,
+	.kc-table tr,
+	.kc-table td {
+		display: block;
+		width: 100%;
+	}
+	.kc-table tr {
+		padding: 10px 14px;
+		border-bottom: var(--line-dotted);
+	}
+	.kc-table tbody tr:last-child {
+		border-bottom: 0;
+	}
+	.kc-table td {
+		height: auto;
+		padding: 2px 0;
+		border-bottom: 0;
+		text-align: left;
+	}
+	.kc-table td[data-label] {
+		display: flex;
+		justify-content: space-between;
+		align-items: baseline;
+		gap: 12px;
+		font-size: 15px;
+	}
+	.kc-table td[data-label]::before {
+		content: attr(data-label);
+		font-size: var(--text-label);
+		letter-spacing: 0.06em;
+		text-transform: uppercase;
+		flex: none;
+	}
+	.kc-table .main a,
+	.kc-table a.main {
+		white-space: normal;
+		font-weight: 600;
+	}
+	.kc-table .col-select {
+		width: auto;
+		padding: 0 0 4px;
+	}
+}
+
+/* Short tables of numbers (a season's nodes) stay columns down to 440px: wrap
+   them in .table-wrap.slim. It's a separate container name, so the 640px rule
+   above doesn't reach it; the body below is the same as that rule's. */
+@container kc-slim (max-width: 440px) {
+	.kc-table thead {
+		display: none;
+	}
+	.kc-table,
+	.kc-table tbody,
+	.kc-table tr,
+	.kc-table td {
+		display: block;
+		width: 100%;
+	}
+	.kc-table tr {
+		padding: 10px 14px;
+		border-bottom: var(--line-dotted);
+	}
+	.kc-table tbody tr:last-child {
+		border-bottom: 0;
+	}
+	.kc-table td {
+		height: auto;
+		padding: 2px 0;
+		border-bottom: 0;
+		text-align: left;
+	}
+	.kc-table td[data-label] {
+		display: flex;
+		justify-content: space-between;
+		align-items: baseline;
+		gap: 12px;
+		font-size: 15px;
+	}
+	.kc-table td[data-label]::before {
+		content: attr(data-label);
+		font-size: var(--text-label);
+		letter-spacing: 0.06em;
+		text-transform: uppercase;
+		flex: none;
+	}
+	.kc-table .main a,
+	.kc-table a.main {
+		white-space: normal;
+		font-weight: 600;
+	}
+	.kc-table .col-select {
+		width: auto;
+		padding: 0 0 4px;
+	}
+}

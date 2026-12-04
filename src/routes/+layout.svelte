@@ -5,6 +5,7 @@
 	import { goto } from '$app/navigation';
 	import { auth } from '$lib/stores/auth.svelte';
 	import Nav from '$lib/components/Nav.svelte';
+	import { Asker, FKeyFooter, Toaster } from '$lib/wb';
 	import { timer } from '$lib/stores/timer.svelte';
 	import { checkSession } from '$lib/api/auth';
 
@@ -26,6 +27,9 @@
 	$effect(() => {
 		if (auth.isAuthenticated) timer.ensure();
 	});
+
+	// Right end of the F-key bar: whose data this is, and today's date.
+	const today = new Date().toLocaleDateString('en-US', { weekday: 'short', month: 'numeric', day: 'numeric' });
 </script>
 
 <svelte:head>
@@ -33,10 +37,36 @@
 	<title>{timer.open ? `${timer.display}${timer.countInSeconds ? 's' : ''}${timer.paused ? ' (paused)' : ''} · KC` : 'KC'}</title>
 </svelte:head>
 
-{#if !isLoginPage && auth.isAuthenticated}
-	<Nav />
-{/if}
+<!-- The app frame: menu bar, the desk (each page lays its windows out on it),
+     and the F-key bar pinned to the bottom. -->
+<div class="frame">
+	{#if !isLoginPage && auth.isAuthenticated}
+		<Nav />
+	{/if}
 
-{#if (isLoginPage && auth.checked) || auth.isAuthenticated}
-	{@render children()}
-{/if}
+	<main class="desk-area">
+		{#if (isLoginPage && auth.checked) || auth.isAuthenticated}
+			{@render children()}
+		{/if}
+	</main>
+
+	<FKeyFooter>
+		{#snippet end()}{auth.isDemo ? 'demo data' : 'Knowledge Center'} · {today.replace(',', '')}{/snippet}
+	</FKeyFooter>
+</div>
+
+<Toaster />
+<Asker />
+
+<style>
+	.frame {
+		min-height: 100vh;
+		min-height: 100dvh;
+		display: flex;
+		flex-direction: column;
+	}
+	.desk-area {
+		flex: 1;
+		min-width: 0;
+	}
+</style>

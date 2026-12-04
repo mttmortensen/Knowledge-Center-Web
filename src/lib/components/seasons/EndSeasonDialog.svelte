@@ -1,13 +1,19 @@
+<!--
+	End season (board "Season · End"). Ending a season is the one moment the app
+	asks you to look back: the final numbers beside the intention, then three
+	short, optional questions saved together as the reflection. With a planned
+	season ready, rotating ends this one and starts that one in a single step.
+
+	It's a modal Dialog (unlike the overload window) because it's a decision
+	about the whole page: nothing behind it needs to stay in reach.
+	The page calls open(); `onended` gets the season that's now current.
+-->
 <script lang="ts">
 	import { seasonsApi } from '$lib/api/seasons';
 	import { CARRY_QUESTION, INTENTION_QUESTION, composeReflection, stallQuestion } from '$lib/seasons/reflection';
 	import { formatRange } from '$lib/seasons/stats';
 	import type { Season, SeasonDetails } from '$lib/types/api';
-
-	// Ending a season is the one moment the app asks you to look back: the final
-	// numbers beside the intention, then three short questions saved together as
-	// the reflection. With a planned season ready, rotating ends this one and
-	// starts that one in a single step.
+	import { Button, Dialog } from '$lib/wb';
 
 	let {
 		season,
@@ -20,7 +26,7 @@
 		onended: (result: SeasonDetails) => void;
 	} = $props();
 
-	let dialog = $state<HTMLDialogElement>();
+	let isOpen = $state(false);
 	let answers = $state(['', '', '']);
 	let rotate = $state(true);
 	let saving = $state(false);
@@ -33,11 +39,11 @@
 		answers = ['', '', ''];
 		rotate = !!next;
 		error = '';
-		dialog?.showModal();
+		isOpen = true;
 	}
 
 	function close() {
-		dialog?.close();
+		if (!saving) isOpen = false;
 	}
 
 	async function submit(event: SubmitEvent) {
@@ -51,7 +57,7 @@
 				rotating && next
 					? await seasonsApi.rotateTo(next.SeasonId, reflection)
 					: await seasonsApi.end(season.SeasonId, reflection);
-			close();
+			isOpen = false;
 			onended(result);
 		} catch (err) {
 			error = err instanceof Error ? err.message : 'Failed to end the season.';
@@ -59,158 +65,132 @@
 			saving = false;
 		}
 	}
-
-	function onDialogClick(event: MouseEvent) {
-		if (event.target === dialog && !saving) close();
-	}
 </script>
 
-<dialog bind:this={dialog} onclick={onDialogClick} aria-labelledby="end-season-heading">
-	<form class="panel" onsubmit={submit}>
-		<span class="eyebrow">End season</span>
-		<h2 id="end-season-heading">End “{season.Name}”?</h2>
+<Dialog
+	open={isOpen}
+	title="End season · {season.Name}"
+	escLabel="Keep going"
+	onclose={close}
+	width="640px"
+	keys={[
+		{ key: 'Tab', label: 'Next field' },
+		{ key: 'Enter', label: 'Confirm' }
+	]}
+>
+	<form id="end-season" class="end" onsubmit={submit}>
+		<div class="stats" style="--cols:3; padding:0">
+			<div class="stat">
+				<span class="n">{season.DaysElapsed}</span><span class="cap">Days run · {season.DaysPlanned} planned</span>
+			</div>
+			<div class="stat"><span class="n">{season.Stats?.FocusShare ?? 0}%</span><span class="cap">Focus share</span></div>
+			<div class="stat"><span class="n">{season.Stats?.ActiveDays ?? 0}</span><span class="cap">Active days</span></div>
+		</div>
+
 		{#if season.Intention}
-			<p class="intention">{season.Intention}</p>
+			<p class="intention"><span class="cap">Intention</span>{season.Intention}</p>
 		{/if}
 
-		<div class="kpis">
-			<div><b>{season.DaysElapsed} / {season.DaysPlanned}</b><span class="muted">Days run</span></div>
-			<div><b>{season.Stats?.FocusShare ?? 0}%</b><span class="muted">Focus share</span></div>
-			<div><b>{season.Stats?.ActiveDays ?? 0}</b><span class="muted">Active days</span></div>
-		</div>
-
-		<div class="look-back">
-			<div class="row-between">
-				<span class="eyebrow">Look back</span>
-				<span class="muted">Optional · you can add it later</span>
-			</div>
-			{#each questions as question, i (i)}
-				<div class="field">
-					<label for="end-q{i}">{question}</label>
-					<textarea id="end-q{i}" rows="2" bind:value={answers[i]}></textarea>
-				</div>
-			{/each}
-		</div>
+		<p class="section-cap look">Look back · all optional</p>
+		{#each questions as question, i (i)}
+			<label class="q">
+				{question}
+				<textarea rows="2" placeholder="Optional" bind:value={answers[i]}></textarea>
+			</label>
+		{/each}
 
 		{#if next}
-			<div class="choice" role="radiogroup" aria-label="After ending">
-				<label class:selected={rotate}>
-					<input type="radio" name="end-next" value="rotate" checked={rotate} onchange={() => (rotate = true)} />
-					<span><b>Rotate to {next.Name}</b><small>Planned {formatRange(next)}</small></span>
+			<fieldset class="choice">
+				<legend class="sr-only">After ending</legend>
+				<label>
+					<input type="radio" name="end-next" value={true} bind:group={rotate} />
+					<span>Rotate to {next.Name} <small>· planned {formatRange(next)}</small></span>
 				</label>
-				<label class:selected={!rotate}>
-					<input type="radio" name="end-next" value="end" checked={!rotate} onchange={() => (rotate = false)} />
-					<span><b>Just end it</b><small>No season will be active until you start one.</small></span>
+				<label>
+					<input type="radio" name="end-next" value={false} bind:group={rotate} />
+					<span>Just end it <small>· no season is active until you start one</small></span>
 				</label>
-			</div>
+			</fieldset>
 		{/if}
 
-		{#if error}
-			<div class="error-banner">{error}</div>
-		{/if}
+		<p class="saved">
+			Your answers are saved on the season as its reflection, the question in bold and your answer under it. The
+			stats are kept as they are now, so the report won't change.
+		</p>
 
-		<div class="actions">
-			<button type="button" onclick={close} disabled={saving}>Keep going</button>
-			<button type="submit" class="primary" disabled={saving}>
-				{saving ? 'Ending…' : rotating ? `Rotate to ${next?.Name}` : 'End season'}
-			</button>
-		</div>
+		{#if error}<p class="problem">{error}</p>{/if}
 	</form>
-</dialog>
+
+	{#snippet actions()}
+		<Button onclick={close} disabled={saving}>Keep going</Button>
+		<Button type="submit" form="end-season" variant="default" disabled={saving}>
+			{saving ? 'Ending…' : rotating ? `Rotate to ${next?.Name}` : 'End season'}
+		</Button>
+	{/snippet}
+</Dialog>
 
 <style>
-	dialog {
-		width: min(38rem, calc(100vw - 2rem));
-		max-height: calc(100vh - 2rem);
-		padding: 0;
-		background: var(--bg-elevated);
-		color: var(--text);
-		border: 1px solid var(--border);
-		border-radius: var(--radius);
-	}
-	dialog::backdrop {
-		background: rgb(0 0 0 / 0.55);
-	}
-	.panel {
-		padding: 1.1rem 1.25rem 1.25rem;
+	.end {
 		display: flex;
 		flex-direction: column;
-		gap: 0.85rem;
+		gap: 14px;
 	}
-	.eyebrow {
-		font-size: 0.72rem;
-		font-weight: 600;
-		letter-spacing: 0.08em;
+	.cap {
+		font-family: var(--font-ui);
+		font-size: var(--text-label);
+		letter-spacing: 0.06em;
 		text-transform: uppercase;
-		color: var(--text-muted);
-	}
-	h2 {
-		margin: 0;
-		font-size: 1.15rem;
 	}
 	.intention {
 		margin: 0;
-		font-size: 0.92rem;
-		border-left: 2px solid var(--border);
-		padding-left: 0.8rem;
+		padding-left: 12px;
+		border-left: 4px solid var(--rule);
+		font-family: var(--font-read);
+		font-size: 13px;
+		line-height: var(--leading-read);
 	}
-	.kpis {
-		display: grid;
-		grid-template-columns: repeat(3, minmax(0, 1fr));
-		gap: 0.75rem;
+	.intention .cap {
+		display: block;
+		margin-bottom: 2px;
 	}
-	.kpis div {
+	.look {
+		padding-top: 12px;
+		border-top: var(--line-dotted);
+		border-bottom: 0;
+	}
+	.q {
 		display: flex;
 		flex-direction: column;
-	}
-	.kpis b {
-		font-size: 1.3rem;
-		font-variant-numeric: tabular-nums;
-	}
-	.look-back {
-		display: flex;
-		flex-direction: column;
-		gap: 0.6rem;
-		border-top: 1px solid var(--border);
-		padding-top: 0.85rem;
-	}
-	.field {
+		gap: 6px;
 		margin: 0;
 	}
 	.choice {
-		display: grid;
-		grid-template-columns: repeat(2, minmax(0, 1fr));
-		gap: 0.6rem;
+		display: flex;
+		flex-direction: column;
+		gap: 10px;
+		margin: 0;
+		padding: 12px 0 0;
+		border: 0;
+		border-top: var(--line-dotted);
 	}
 	.choice label {
 		display: flex;
-		gap: 0.6rem;
-		align-items: flex-start;
+		gap: 10px;
+		align-items: center;
 		margin: 0;
-		border: 1px solid var(--border);
-		border-radius: var(--radius);
-		padding: 0.7rem;
+		font-family: var(--font-ui);
+		font-size: 17px;
 		cursor: pointer;
-		color: var(--text);
-		font-size: 0.9rem;
-	}
-	.choice label.selected {
-		border-color: var(--accent);
-		background: var(--season-focus-soft);
 	}
 	.choice small {
-		display: block;
-		color: var(--text-muted);
-		font-size: 0.8rem;
+		font-size: 14px;
 	}
-	.actions {
-		display: flex;
-		justify-content: flex-end;
-		gap: 0.5rem;
-	}
-	@media (max-width: 560px) {
-		.choice {
-			grid-template-columns: minmax(0, 1fr);
-		}
+	.saved {
+		margin: 0;
+		padding-top: 10px;
+		border-top: var(--line-dotted);
+		font-family: var(--font-ui);
+		font-size: 14px;
+		line-height: 1.4;
 	}
 </style>

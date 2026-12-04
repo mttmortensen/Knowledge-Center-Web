@@ -1,3 +1,13 @@
+<!--
+	One season. Active and planned seasons get the overview (board "Season ·
+	Overview"): the header, Lineup beside So far, where the work went beside the
+	nodes, then Tracking. Ended seasons get the report (board "Season · Report"):
+	intention beside reflection, the numbers on the left, drift, top nodes and the
+	lineup on the right.
+
+	SeasonStats draws one piece per call (`part`), so both layouts reuse it and
+	only the windows around the pieces differ.
+-->
 <script lang="ts">
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
@@ -5,12 +15,14 @@
 	import { domainsApi } from '$lib/api/domains';
 	import { auth } from '$lib/stores/auth.svelte';
 	import { currentSeason } from '$lib/stores/season.svelte';
-	import { formatRange, progressPercent } from '$lib/seasons/stats';
+	import { formatRange, outsideTopNode, progressPercent } from '$lib/seasons/stats';
+	import { MAX_FOCUS } from '$lib/seasons/lineup';
 	import { renderMarkdown } from '$lib/learn/render';
 	import type { Domain, Season, SeasonDetails } from '$lib/types/api';
 	import SeasonLineup from '$lib/components/seasons/SeasonLineup.svelte';
 	import SeasonStats from '$lib/components/seasons/SeasonStats.svelte';
 	import EndSeasonDialog from '$lib/components/seasons/EndSeasonDialog.svelte';
+	import { Button, Desk, Dialog, Pill, RowCursor, SegmentedBar, Window, ask, useKeys } from '$lib/wb';
 
 	const seasonId = $derived(Number(page.params.id));
 
@@ -103,7 +115,15 @@
 	}
 
 	async function deleteSeason() {
-		if (!season || !confirm(`Delete "${season.Name}"? Its domains aren't affected.`)) return;
+		if (!season) return;
+		const yes = await ask({
+			title: 'Delete this season?',
+			body: `“${season.Name}” is deleted, with its lineup and stats. Its domains and their work aren't affected.`,
+			confirm: 'Delete season',
+			cancel: 'Keep it',
+			danger: true
+		});
+		if (!yes) return;
 		busy = true;
 		try {
 			await seasonsApi.delete(seasonId);
@@ -121,246 +141,351 @@
 		if (result.SeasonId !== seasonId) goto(`/seasons/${result.SeasonId}`);
 		else season = result;
 	}
+
+	const nodeCursor = new RowCursor();
+	const ended = $derived(season?.Status === 'Ended');
+	const focusCount = $derived(season?.Domains.filter((m) => m.Role === 'Focus').length ?? 0);
+	const hasStats = $derived(!!season?.Stats && season.DaysElapsed != null);
+	const drift = $derived(season?.Stats ? outsideTopNode(season.Stats) : null);
+
+	function startSeason() {
+		run(() => seasonsApi.start(seasonId), 'Failed to start the season.');
+	}
+
+	useKeys(() => [
+		...(hasStats ? nodeCursor.keys('Open node') : []),
+		{
+			key: 'F2',
+			label: 'Edit lineup',
+			run: () => goto(`/seasons/${seasonId}/lineup`),
+			disabled: !season || ended || auth.isDemo
+		},
+		season?.Status === 'Planned'
+			? {
+					key: 'F9',
+					label: 'Start season',
+					run: startSeason,
+					disabled: auth.isDemo || busy || season.FocusCount === 0
+				}
+			: {
+					key: 'F9',
+					label: 'End season',
+					run: () => endDialog?.open(),
+					disabled: season?.Status !== 'Active' || auth.isDemo || busy
+				},
+		{ key: 'Esc', label: 'Back', run: () => history.back() }
+	]);
 </script>
 
-<div class="container wide">
-	<div class="breadcrumb"><a href="/seasons">Seasons</a> / {season?.Name ?? '…'}</div>
+<svelte:head>
+	<title>{season?.Name ?? 'Season'} · KC</title>
+</svelte:head>
 
-	{#if error}
-		<div class="error-banner">{error}</div>
+{#snippet lineupWindow()}
+	{#if season}
+		<Window title="Lineup">
+			{#snippet status()}Focus {focusCount} of {MAX_FOCUS}{/snippet}
+			<SeasonLineup
+				members={season.Domains}
+				allDomains={domains}
+				editHref={ended ? undefined : `/seasons/${seasonId}/lineup`}
+				canEdit={!auth.isDemo}
+			/>
+		</Window>
 	{/if}
+{/snippet}
+
+{#snippet nodesWindow(title: string)}
+	{#if season?.Stats && season.DaysElapsed != null}
+		<Window {title}>
+			<div {@attach nodeCursor.attach}>
+				<SeasonStats stats={season.Stats} daysElapsed={season.DaysElapsed} part="nodes" />
+			</div>
+		</Window>
+	{/if}
+{/snippet}
+
+<Desk>
+	{#if error}<p class="problem wide">{error}</p>{/if}
 
 	{#if loading && !season}
-		<p class="muted">Loading…</p>
+		<p class="hint wide">Loading…</p>
 	{:else if season}
-		<div class="hero">
-			<div class="card head">
-				<div class="row-between">
-					<div class="row">
-						{#if season.Status === 'Active' && season.IsOverdue}
-							<span class="tag-pill archived">Past planned end</span>
-						{:else}
-							<span class="tag-pill status {season.Status.toLowerCase()}">{season.Status}</span>
-						{/if}
-						<span class="muted">{formatRange(season)} · {season.DaysPlanned} days</span>
-					</div>
-					<div class="row">
-						<button class="small" onclick={startEditing} disabled={auth.isDemo || busy}>Edit</button>
-						{#if season.Status === 'Planned'}
-							<button
-								class="small primary"
-								onclick={() => run(() => seasonsApi.start(seasonId), 'Failed to start the season.')}
-								disabled={auth.isDemo || busy || season.FocusCount === 0}
-								title={season.FocusCount === 0 ? 'Add a Focus domain before starting' : undefined}
-							>
-								Start season
-							</button>
-						{:else if season.Status === 'Active'}
-							<button class="small" onclick={() => endDialog?.open()} disabled={auth.isDemo || busy}>
-								End season
-							</button>
-						{/if}
-					</div>
-				</div>
+		<!-- The header: what the season is, how far in, and the buttons that change it. -->
+		<div class="desk-row">
+			<div class="desk-col" style="--basis:100%">
+				<Window title={season.Name}>
+					{#snippet status()}<a href="/seasons">◂ Seasons</a>{/snippet}
+					<div class="head">
+						<div class="title">
+							{#if season.Status === 'Active' && season.IsOverdue}
+								<Pill status="Active" size="lg" title="Past its planned end">Overdue</Pill>
+							{:else}
+								<Pill status={season.Status} size="lg">{season.Status}</Pill>
+							{/if}
+							<h1>{season.Name}</h1>
+						</div>
+						<p class="dates">
+							{formatRange(season)} · {season.DaysPlanned} days
+							{#if season.Status === 'Active'}
+								· Day {season.DaysElapsed} of {season.DaysPlanned} ·
+								{season.IsOverdue ? 'past the planned end' : `${season.DaysRemaining} days left`} · ends when you end it
+							{/if}
+						</p>
 
-				{#if editing}
-					<form class="edit" onsubmit={saveDetails}>
-						<div class="field">
-							<label for="edit-name">Name</label>
-							<input id="edit-name" type="text" maxlength="100" required bind:value={editName} />
-						</div>
-						<div class="field">
-							<label for="edit-intention">Intention</label>
-							<textarea id="edit-intention" rows="2" bind:value={editIntention}></textarea>
-						</div>
-						{#if season.Status !== 'Ended'}
-							<div class="dates">
-								<div class="field">
-									<label for="edit-start">Planned start</label>
-									<input id="edit-start" type="date" required bind:value={editStart} />
+						{#if ended}
+							<div class="two">
+								<div class="quote">
+									<span class="cap">Intention</span>
+									<p>{season.Intention || 'No intention was written.'}</p>
 								</div>
-								<div class="field">
-									<label for="edit-end">Planned end</label>
-									<input id="edit-end" type="date" required bind:value={editEnd} />
-								</div>
-							</div>
-						{/if}
-						<div class="row">
-							<button type="submit" class="primary" disabled={busy}>Save</button>
-							<button type="button" onclick={() => (editing = false)}>Cancel</button>
-							<button type="button" class="danger push" onclick={deleteSeason} disabled={busy}>
-								Delete season
-							</button>
-						</div>
-					</form>
-				{:else}
-					<h1>{season.Name}</h1>
-					{#if season.Status === 'Ended'}
-						<div class="two">
-							<div>
-								<span class="label">Intention</span>
-								<p class="intention">{season.Intention || 'No intention was written.'}</p>
-							</div>
-							<div>
-								<div class="row-between">
-									<span class="label">Reflection</span>
-									{#if !editingReflection}
-										<button
-											class="link"
-											onclick={() => {
-												editReflection = season?.Reflection ?? '';
-												editingReflection = true;
-											}}
-											disabled={auth.isDemo}>{season.Reflection ? 'Edit' : 'Add one'}</button
-										>
+								<div class="quote">
+									<span class="cap">
+										Reflection
+										{#if !editingReflection && !auth.isDemo}
+											<button
+												type="button"
+												class="link"
+												onclick={() => {
+													editReflection = season?.Reflection ?? '';
+													editingReflection = true;
+												}}>{season.Reflection ? 'Edit' : 'Add one'}</button
+											>
+										{/if}
+									</span>
+									{#if editingReflection}
+										<form class="reflect" onsubmit={saveReflection}>
+											<textarea rows="6" bind:value={editReflection} aria-label="Reflection"></textarea>
+											<div class="buttons">
+												<Button onclick={() => (editingReflection = false)}>Cancel</Button>
+												<Button type="submit" variant="default" disabled={busy}>Save</Button>
+											</div>
+										</form>
+									{:else if season.Reflection}
+										<!-- renderMarkdown escapes raw HTML, so this is safe to inject. -->
+										<div class="md">{@html renderMarkdown(season.Reflection)}</div>
+									{:else}
+										<p>No reflection yet.</p>
 									{/if}
 								</div>
-								{#if editingReflection}
-									<form onsubmit={saveReflection}>
-										<textarea rows="6" bind:value={editReflection} aria-label="Reflection"></textarea>
-										<div class="row">
-											<button type="submit" class="primary" disabled={busy}>Save</button>
-											<button type="button" onclick={() => (editingReflection = false)}>Cancel</button>
-										</div>
-									</form>
-								{:else if season.Reflection}
-									<!-- renderMarkdown escapes raw HTML, so this is safe to inject. -->
-									<div class="intention reflection">{@html renderMarkdown(season.Reflection)}</div>
-								{:else}
-									<p class="intention muted">No reflection yet.</p>
-								{/if}
 							</div>
-						</div>
-					{:else if season.Intention}
-						<p class="intention">{season.Intention}</p>
-					{/if}
-
-					{#if season.Status === 'Active'}
-						<div class="progress-wrap">
-							<div class="season-progress"><span style:width="{progressPercent(season)}%"></span></div>
-							<div class="row-between muted">
-								<span>Day {season.DaysElapsed} of {season.DaysPlanned}</span>
-								<span>
-									{season.IsOverdue ? 'Past the planned end' : `${season.DaysRemaining} days left`} · ends
-									when you end it
-								</span>
+						{:else if season.Intention}
+							<div class="quote">
+								<span class="cap">Intention</span>
+								<p>{season.Intention}</p>
 							</div>
-						</div>
-					{/if}
-					{#if season.OverloadReason}
-						<div class="callout">
-							<strong>{season.FocusCount} focus</strong>
-							<span>Why: {season.OverloadReason}</span>
-						</div>
-					{/if}
-				{/if}
-			</div>
+						{/if}
 
-			<div class="card">
-				<SeasonLineup
-					members={season.Domains}
-					allDomains={domains}
-					editHref={season.Status === 'Ended' ? undefined : `/seasons/${seasonId}/lineup`}
-					canEdit={!auth.isDemo}
-				/>
+						{#if season.Status === 'Active'}
+							<SegmentedBar variant="solid" value={progressPercent(season)} max={100} height={20} label="Days elapsed" />
+						{/if}
+
+						{#if season.OverloadReason}
+							<p class="callout"><b>{season.FocusCount} focus.</b> Why: {season.OverloadReason}</p>
+						{/if}
+
+						<div class="buttons">
+							<Button onclick={startEditing} disabled={auth.isDemo || busy}>Edit</Button>
+							{#if season.Status === 'Planned'}
+								<Button
+									variant="default"
+									onclick={startSeason}
+									disabled={auth.isDemo || busy || season.FocusCount === 0}
+									title={season.FocusCount === 0 ? 'Add a Focus domain before starting' : undefined}
+								>
+									Start season
+								</Button>
+							{:else if season.Status === 'Active'}
+								<Button onclick={() => endDialog?.open()} disabled={auth.isDemo || busy}>End season</Button>
+							{/if}
+						</div>
+						{#if auth.isDemo}<p class="hint">Editing, starting and ending seasons are disabled in demo mode.</p>{/if}
+					</div>
+				</Window>
 			</div>
 		</div>
 
-		{#if season.Stats && season.DaysElapsed != null}
-			<SeasonStats stats={season.Stats} daysElapsed={season.DaysElapsed} />
+		{#if ended && season.Stats && season.DaysElapsed != null}
+			<!-- The report. -->
+			<div class="desk-row">
+				<div class="desk-col" style="--basis:560px; --grow:1.2">
+					<Window title="Where the attention went">
+						<SeasonStats stats={season.Stats} daysElapsed={season.DaysElapsed} part="share" />
+						<SeasonStats stats={season.Stats} daysElapsed={season.DaysElapsed} part="kpis" />
+					</Window>
+					<Window title="By domain">
+						{#snippet status()}Resting domains with no work are not listed.{/snippet}
+						<SeasonStats stats={season.Stats} daysElapsed={season.DaysElapsed} part="domains" />
+					</Window>
+				</div>
+				<div class="desk-col" style="--basis:460px">
+					{#if drift}
+						<Window title="Drift">
+							<SeasonStats stats={season.Stats} daysElapsed={season.DaysElapsed} part="drift" />
+						</Window>
+					{/if}
+					{@render nodesWindow('Top Knowledge Nodes')}
+					{@render lineupWindow()}
+				</div>
+			</div>
 		{:else}
-			<div class="card empty-state">
-				Stats start when the season does.
-				{#if season.FocusCount === 0}Add at least one Focus domain to be able to start it.{/if}
+			<!-- The overview. -->
+			<div class="desk-row">
+				<div class="desk-col" style="--basis:540px">{@render lineupWindow()}</div>
+				<div class="desk-col" style="--basis:440px">
+					<Window title="So far">
+						{#if season.Stats && season.DaysElapsed != null}
+							<SeasonStats stats={season.Stats} daysElapsed={season.DaysElapsed} part="kpis" />
+						{:else}
+							<p class="empty">
+								Stats start when the season does.
+								{#if season.FocusCount === 0}Add at least one Focus domain to be able to start it.{/if}
+							</p>
+						{/if}
+					</Window>
+				</div>
+			</div>
+			{#if season.Stats && season.DaysElapsed != null}
+				<div class="desk-row">
+					<div class="desk-col" style="--basis:640px">
+						{#if drift}
+							<Window title="Drift">
+								<SeasonStats stats={season.Stats} daysElapsed={season.DaysElapsed} part="drift" />
+							</Window>
+						{/if}
+						<Window title="Where the work went">
+							<SeasonStats stats={season.Stats} daysElapsed={season.DaysElapsed} part="share" />
+							<SeasonStats stats={season.Stats} daysElapsed={season.DaysElapsed} part="domains" />
+						</Window>
+					</div>
+					<div class="desk-col" style="--basis:520px">{@render nodesWindow('Knowledge Nodes')}</div>
+				</div>
+			{/if}
+		{/if}
+
+		{#if season.Stats?.Tracking && season.Stats.Tracking.Nodes.length > 0 && season.DaysElapsed != null}
+			<div class="desk-row">
+				<div class="desk-col" style="--basis:100%">
+					<Window title="Tracking">
+						<SeasonStats stats={season.Stats} daysElapsed={season.DaysElapsed} part="tracking" />
+					</Window>
+				</div>
 			</div>
 		{/if}
 
-		{#if auth.isDemo}
-			<p class="muted">Editing, starting and ending seasons are disabled in demo mode.</p>
-		{/if}
+		<Dialog open={editing} title="Edit season" onclose={() => (editing = false)} width="560px">
+			<form id="season-edit" class="form-stack" onsubmit={saveDetails}>
+				<label>Name <input type="text" maxlength="100" required bind:value={editName} /></label>
+				<label>Intention <textarea rows="3" bind:value={editIntention}></textarea></label>
+				{#if !ended}
+					<div class="pair">
+						<label>Planned start <input type="date" required bind:value={editStart} /></label>
+						<label>Planned end <input type="date" required bind:value={editEnd} /></label>
+					</div>
+				{/if}
+			</form>
+			{#snippet actions()}
+				<Button variant="danger" onclick={deleteSeason} disabled={busy}>Delete season</Button>
+				<span class="spacer"></span>
+				<Button onclick={() => (editing = false)}>Cancel</Button>
+				<Button type="submit" form="season-edit" variant="default" disabled={busy}>Save</Button>
+			{/snippet}
+		</Dialog>
 
 		{#if season.Status === 'Active'}
 			<EndSeasonDialog bind:this={endDialog} {season} next={nextPlanned} onended={onEnded} />
 		{/if}
 	{/if}
-</div>
+</Desk>
 
 <style>
 	.wide {
-		max-width: 1100px;
-	}
-	.hero {
-		display: flex;
-		flex-direction: column;
-		gap: 1rem;
-		margin-bottom: 1rem;
-	}
-	.hero .card {
-		margin-bottom: 0;
+		width: 100%;
 	}
 	.head {
+		padding: 20px 24px;
 		display: flex;
 		flex-direction: column;
-		gap: 0.8rem;
+		gap: 12px;
+	}
+	.title {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 12px;
 	}
 	h1 {
 		margin: 0;
-		font-size: 1.5rem;
+		font-size: var(--text-display);
+		line-height: 1.1;
+		overflow-wrap: anywhere;
 	}
-	.intention {
-		margin: 0.3rem 0 0;
-		border-left: 2px solid var(--border);
-		padding-left: 0.8rem;
-		max-width: 62ch;
+	.dates {
+		margin: 0;
+		font-family: var(--font-ui);
+		font-size: 17px;
 	}
-	.reflection {
-		border-color: var(--accent);
+	/* Intention / reflection: the reading face behind a thick left rule. */
+	.quote {
+		padding-left: 12px;
+		border-left: 4px solid var(--rule);
+		font-family: var(--font-read);
+		font-size: 14px;
+		line-height: 1.55;
+		max-width: 72ch;
 	}
-	.reflection :global(p) {
+	.quote p {
+		margin: 0;
+	}
+	.quote .md :global(p) {
 		margin: 0 0 0.5rem;
 	}
-	.label {
-		font-size: 0.7rem;
-		font-weight: 600;
-		letter-spacing: 0.08em;
+	.cap {
+		display: flex;
+		align-items: baseline;
+		gap: 12px;
+		margin-bottom: 2px;
+		font-family: var(--font-ui);
+		font-size: var(--text-label);
+		letter-spacing: 0.06em;
 		text-transform: uppercase;
-		color: var(--text-muted);
 	}
 	.two {
 		display: grid;
 		grid-template-columns: repeat(2, minmax(0, 1fr));
-		gap: 1rem;
+		gap: 20px;
+		padding-top: 14px;
+		border-top: var(--line-dotted);
 	}
-	.progress-wrap {
+	.link {
+		all: unset;
+		cursor: pointer;
+		text-transform: none;
+		letter-spacing: 0;
+		text-decoration: underline;
+	}
+	.reflect {
 		display: flex;
 		flex-direction: column;
-		gap: 0.35rem;
+		gap: 10px;
+		margin-top: 6px;
 	}
-	.status.active {
-		color: var(--success);
-		border-color: var(--success);
+	.buttons {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 12px;
 	}
-	.status.planned {
-		border-style: dashed;
+	.callout {
+		margin: 0;
 	}
-	.edit .dates {
-		display: grid;
-		grid-template-columns: repeat(2, minmax(0, 1fr));
-		gap: 0.75rem;
+	.spacer {
+		flex: 1;
 	}
-	.push {
-		margin-left: auto;
-	}
-	button.small {
-		padding: 0.3rem 0.7rem;
-		font-size: 0.85rem;
-	}
-	button.link {
-		background: none;
-		border: 0;
-		padding: 0;
-		color: var(--accent);
-		font-size: 0.85rem;
+	.form-stack label {
+		display: flex;
+		flex-direction: column;
+		gap: 4px;
+		margin: 0;
 	}
 	@media (max-width: 760px) {
 		.two {

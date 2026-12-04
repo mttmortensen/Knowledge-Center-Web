@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { ANY, type FilterSelect } from '$lib/utils/tableFilter';
+	import { Button } from '$lib/wb';
 
 	let {
 		search = $bindable(''),
@@ -27,7 +28,11 @@
 		search.trim() !== '' || selects.some((select) => (values[select.key] ?? ANY) !== ANY)
 	);
 
-	function clear() {
+	/** For the page's Esc = Clear filters (via bind:this). */
+	export function isActive() {
+		return active;
+	}
+	export function clear() {
 		search = '';
 		for (const select of selects) values[select.key] = ANY;
 	}
@@ -35,13 +40,10 @@
 
 <div class="filter-bar">
 	<div class="filter-row">
-		<input
-			class="filter-search"
-			type="text"
-			{placeholder}
-			aria-label={searchLabel}
-			bind:value={search}
-		/>
+		<span class="search">
+			<span class="glyph" aria-hidden="true">⌕</span>
+			<input type="search" {placeholder} aria-label={searchLabel} bind:value={search} />
+		</span>
 		{#each selects as select (select.key)}
 			<select
 				class="filter-select"
@@ -55,45 +57,56 @@
 				{/each}
 			</select>
 		{/each}
-		<button type="button" onclick={clear} disabled={!active}>Clear</button>
+		<Button onclick={clear} disabled={!active}>Clear</Button>
 	</div>
 	{#if active && shown !== undefined && total !== undefined}
-		<p class="filter-count muted">Showing {shown} of {total} {itemLabel}</p>
+		<p class="filter-count">Showing {shown} of {total} {itemLabel}</p>
 	{/if}
 </div>
 
 <style>
+	/* A strip at the top of a list window: search takes the slack, the
+	   dropdowns keep their content width until the row wraps. */
 	.filter-bar {
-		margin-bottom: 1.25rem;
+		padding: 0 14px 12px;
 	}
 	.filter-row {
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
-		gap: 0.5rem;
+		gap: 12px;
 	}
-	/* The text box takes the slack; the dropdowns stay at their content width
-				until the row wraps, then each takes a full line. */
-	.filter-search {
-		flex: 1 1 14rem;
+	.search {
+		flex: 1 1 220px;
 		min-width: 0;
+		position: relative;
+	}
+	.search .glyph {
+		position: absolute;
+		left: 10px;
+		top: 50%;
+		transform: translateY(-50%);
+		font-family: var(--font-ui);
+		pointer-events: none;
+	}
+	.search input {
+		padding-left: 30px;
 	}
 	.filter-select {
 		flex: 0 1 auto;
 		width: auto;
-		min-width: 9rem;
-	}
-	.filter-row button {
-		padding: 0.5rem 0.8rem;
+		min-width: 160px;
 	}
 	.filter-count {
-		margin: 0.5rem 0 0;
+		margin: 8px 0 0;
+		font-family: var(--font-ui);
+		font-size: var(--text-label);
 	}
 
 	@media (max-width: 560px) {
-		.filter-search,
+		.search,
 		.filter-select,
-		.filter-row button {
+		.filter-row :global(button) {
 			flex: 1 1 100%;
 			width: 100%;
 		}

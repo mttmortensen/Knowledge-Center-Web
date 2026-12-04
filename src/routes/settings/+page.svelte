@@ -1,19 +1,23 @@
 <script lang="ts">
 	import PasskeysSettings from '$lib/components/settings/PasskeysSettings.svelte';
+	import ThemeSettings from '$lib/components/settings/ThemeSettings.svelte';
+	import { Desk, useKeys } from '$lib/wb';
+
+	useKeys(() => [{ key: 'Esc', label: 'Back', run: () => history.back() }]);
 </script>
 
-<!-- One page of stacked section cards; a new setting gets its own card here. -->
-<div class="container">
-	<h1>Settings</h1>
-	<div class="sections">
+<!-- Settings: one window per section, in a single column. A new setting gets its own window. -->
+<Desk narrow>
+	<div class="desk-col stack" style="--basis:640px">
+		<ThemeSettings />
 		<PasskeysSettings />
 	</div>
-</div>
+</Desk>
 
 <style>
-	.sections {
+	.stack {
 		display: flex;
 		flex-direction: column;
-		gap: 1rem;
+		gap: var(--gap-desk);
 	}
 </style>

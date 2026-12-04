@@ -139,7 +139,7 @@
 
 <div class="editor-shell" class:readonly={!editable}>
 	{#if editable}
-	<div class="toolbar">
+	<div class="toolbar" role="toolbar" aria-label="Formatting">
 		{#if mode === 'rich' && editor}
 			<button type="button" onclick={() => editor?.chain().focus().toggleBold().run()}>B</button>
 			<button type="button" onclick={() => editor?.chain().focus().toggleItalic().run()}
@@ -195,67 +195,88 @@
 </div>
 
 <style>
+	/* Editing: a field (field colour, inset). Reading: just the text, in the
+	   reading face, sitting on whatever surface holds it. */
 	.editor-shell {
-		border: 1px solid var(--border);
-		border-radius: var(--radius);
-		background: var(--bg-elevated);
+		border: var(--line);
+		border-radius: calc(var(--radius-win) * 0.75);
+		background: var(--field);
+		box-shadow: var(--field-inset);
 		overflow: hidden;
+	}
+	.editor-shell.readonly {
+		border: 0;
+		background: none;
+		box-shadow: none;
 	}
 	.toolbar {
 		display: flex;
 		flex-wrap: wrap;
-		gap: 0.35rem;
-		padding: 0.5rem;
-		border-bottom: 1px solid var(--border);
-		background: var(--bg);
+		gap: 6px;
+		padding: 6px 8px;
+		border-bottom: var(--line);
+		background: var(--head);
 	}
 	.toolbar button {
-		padding: 0.3rem 0.6rem;
-		font-size: 0.8rem;
+		padding: 1px 10px;
+		font-size: 15px;
+		box-shadow: none;
 	}
 	.hidden {
 		display: none;
 	}
 	.markdown-textarea {
 		width: 100%;
-		border: none;
+		border: 0;
 		border-radius: 0;
-		background: var(--bg-elevated);
-		padding: 1rem;
-		font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-		font-size: 0.85rem;
+		background: var(--field);
+		box-shadow: none;
+		padding: 12px 14px;
+		font-family: var(--font-code);
+		font-size: 14px;
+		line-height: 1.6;
 		resize: vertical;
 	}
 	.markdown-textarea:focus {
 		outline: none;
 	}
 	:global(.tiptap-content) {
-		padding: 1rem;
+		padding: 12px 14px;
 		min-height: 300px;
 		outline: none;
+		font-family: var(--font-read);
+		font-size: var(--text-read);
+		line-height: var(--leading-read);
+	}
+	.readonly :global(.tiptap-content) {
+		padding: 0;
+		min-height: 0;
+	}
+	:global(.tiptap-content > :first-child) {
+		margin-top: 0;
 	}
 	:global(.tiptap-content p.is-editor-empty:first-child::before) {
 		content: attr(data-placeholder);
-		color: var(--text-muted);
+		color: var(--ash);
 		float: left;
 		height: 0;
 		pointer-events: none;
 	}
 	:global(.tiptap-content img) {
 		max-width: 100%;
-		border-radius: 6px;
+		border: var(--line);
 	}
 	:global(.tiptap-content pre) {
-		background: var(--bg);
-		border: 1px solid var(--border);
-		border-radius: 6px;
-		padding: 0.75rem;
+		background: var(--note);
+		border: var(--line-dotted);
+		padding: 10px 12px;
 		overflow-x: auto;
 	}
 	:global(.tiptap-content blockquote) {
-		border-left: 3px solid var(--border);
 		margin-left: 0;
-		padding-left: 1rem;
-		color: var(--text-muted);
+		padding: 6px 12px;
+		border: var(--line);
+		border-left-width: 8px;
+		background: var(--note);
 	}
 </style>

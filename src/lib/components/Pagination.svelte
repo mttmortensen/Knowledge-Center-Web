@@ -14,17 +14,18 @@
 
 {#if totalPages > 1}
 	<div class="pager">
-		<span class="muted">Page {page} of {totalPages} · {totalItems} {itemLabel}</span>
+		<span>Page {page} of {totalPages} · {totalItems} {itemLabel}</span>
 		<div class="pager-buttons">
-			<button type="button" onclick={() => (page = Math.max(1, page - 1))} disabled={page === 1}>
-				Previous
+			<button type="button" class="small" onclick={() => (page = Math.max(1, page - 1))} disabled={page === 1}>
+				◂ Previous
 			</button>
 			<button
 				type="button"
+				class="small"
 				onclick={() => (page = Math.min(totalPages, page + 1))}
 				disabled={page === totalPages}
 			>
-				Next
+				Next ▸
 			</button>
 		</div>
 	</div>
@@ -36,16 +37,14 @@
 		align-items: center;
 		justify-content: space-between;
 		flex-wrap: wrap;
-		gap: 0.75rem;
-		padding: 0.75rem 0.75rem 0;
-		font-size: 0.85rem;
+		gap: 12px;
+		padding: 8px 14px;
+		border-top: var(--line);
+		font-family: var(--font-ui);
+		font-size: 15px;
 	}
 	.pager-buttons {
 		display: flex;
-		gap: 0.5rem;
-	}
-	.pager-buttons button {
-		padding: 0.35rem 0.75rem;
-		font-size: 0.85rem;
+		gap: 10px;
 	}
 </style>

@@ -1,15 +1,28 @@
+<!--
+	The menu bar (board "Home 1 · Navigation menus"):
+
+	  ◆ KC | Library ▾ | Seasons | Tracking        demo mode · 14:57 · + New ▾ · ◆ · ⚙
+
+	The glyph beside the gear is the theme button: it shows the current theme's
+	glyph and switches themes on the spot (see $lib/stores/theme.svelte.ts).
+
+	The section you're in is inverted. The menus are <Dropdown>s, which bring their
+	own keys (↑↓ ⏎ Esc) while open. The timer pill shows the open Tracking timer
+	counting down and marches while it runs.
+-->
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { auth } from '$lib/stores/auth.svelte';
 	import { logout } from '$lib/api/auth';
 	import { timer } from '$lib/stores/timer.svelte';
+	import { theme } from '$lib/stores/theme.svelte';
+	import { Dropdown, Pill, type MenuItem } from '$lib/wb';
 
-	let menuOpen = $state(false);
-	/** Which dropdown is open: the Library links, the New menu, or the gear menu. */
-	let dropdown = $state<'library' | 'new' | 'account' | null>(null);
+	const path = $derived(page.url.pathname);
+	const isIn = (href: string) => path === href || path.startsWith(`${href}/`);
 
-	const libraryLinks = [
+	const library = [
 		{ href: '/domains', label: 'Domains' },
 		{ href: '/nodes', label: 'Knowledge Nodes' },
 		{ href: '/logs', label: 'Logs' },
@@ -18,377 +31,125 @@
 		{ href: '/tags', label: 'Tags' }
 	];
 
-	const inLibrary = $derived(
-		libraryLinks.some((link) => page.url.pathname.startsWith(link.href))
-	);
+	const libraryItems = $derived<MenuItem[]>(library.map((l) => ({ ...l, current: isIn(l.href) })));
+	const inLibrary = $derived(library.some((l) => isIn(l.href)));
 
-	function toggle(name: 'library' | 'new' | 'account') {
-		dropdown = dropdown === name ? null : name;
-	}
+	// The real app also offers "Start a timer" here when none is open.
+	const newItems = $derived<MenuItem[]>([
+		{ label: 'Log', href: '/logs/new' },
+		{ label: 'Action', href: '/actions/new' },
+		...(timer.open ? [] : [{ label: 'Start a timer', href: '/tracking?start' }])
+	]);
 
-	// Clicking anywhere outside an open dropdown, or pressing Escape, closes it.
-	function onWindowClick(event: MouseEvent) {
-		if (!(event.target as Element).closest('.dropdown')) dropdown = null;
-	}
-	function onKeydown(event: KeyboardEvent) {
-		if (event.key === 'Escape') dropdown = null;
-	}
+	const themeItems = $derived<MenuItem[]>([
+		...theme.list.map((t) => ({
+			label: `${t.glyph}  ${t.label}`,
+			checked: t.id === theme.current,
+			onselect: () => theme.use(t.id)
+		})),
+		{ label: 'Theme settings…', href: '/settings#themes', divider: true }
+	]);
+
+	const gearItems: MenuItem[] = [
+		{ label: 'Settings', href: '/settings' },
+		{ label: 'Log out', danger: true, onselect: handleLogout }
+	];
 
 	async function handleLogout() {
 		await logout();
 		goto('/login');
 	}
 
-	function closeMenu() {
-		menuOpen = false;
-		dropdown = null;
-	}
-
-	$effect(() => {
-		page.url.pathname;
-		menuOpen = false;
-		dropdown = null;
-	});
+	const timerText = $derived(
+		timer.error ? 'Timer needs you' : `${timer.display}${timer.countInSeconds ? 's' : ''}`
+	);
 </script>
 
-<svelte:window onclick={onWindowClick} onkeydown={onKeydown} />
+<header class="menubar">
+	<a href="/dashboard" class="item brand" class:on={isIn('/dashboard')}>◆ KC</a>
 
-<nav>
-	<div class="nav-inner">
-		<div class="nav-bar">
-			<a href="/dashboard" class="brand" onclick={closeMenu}>KC</a>
-			<button
-				type="button"
-				class="menu-toggle"
-				aria-label="Toggle menu"
-				aria-expanded={menuOpen}
-				onclick={() => (menuOpen = !menuOpen)}
+	<Dropdown items={libraryItems} active={inLibrary} label="Library menu">
+		{#snippet trigger()}Library ▾{/snippet}
+	</Dropdown>
+	<a href="/seasons" class="item" class:on={isIn('/seasons')}>Seasons</a>
+	<a href="/tracking" class="item" class:on={isIn('/tracking')}>Tracking</a>
+
+	<span class="right">
+		{#if auth.isDemo}
+			<Pill variant="dotted" size="sm">demo mode</Pill>
+		{/if}
+		{#if timer.open}
+			<a
+				href="/tracking"
+				class="timer"
+				title="{timer.session?.NodeTitle ?? 'Timer'}{timer.paused ? ' (paused)' : ''}"
 			>
-				<span class="menu-icon"></span>
-			</button>
-		</div>
-
-		<div class="nav-collapse" class:open={menuOpen}>
-			<div class="nav-links">
-				<div class="dropdown">
-					<button
-						type="button"
-						class="link-button"
-						class:current={inLibrary}
-						aria-expanded={dropdown === 'library'}
-						onclick={() => toggle('library')}
-					>
-						Library <span class="caret" aria-hidden="true">▾</span>
-					</button>
-					{#if dropdown === 'library'}
-						<div class="menu">
-							{#each libraryLinks as link (link.href)}
-								<a
-									href={link.href}
-									class:current={page.url.pathname.startsWith(link.href)}
-									onclick={closeMenu}>{link.label}</a
-								>
-							{/each}
-						</div>
-					{/if}
-				</div>
-				<a href="/seasons" class:current={page.url.pathname.startsWith('/seasons')} onclick={closeMenu}
-					>Seasons</a
+				<Pill
+					variant={timer.error ? 'dashed' : timer.paused ? 'outline' : 'live'}
+					blink={!!timer.error}
+					size="lg">{timer.paused && !timer.error ? `‖ ${timerText}` : timerText}</Pill
 				>
-				<a href="/tracking" class:current={page.url.pathname.startsWith('/tracking')} onclick={closeMenu}
-					>Tracking</a
-				>
-			</div>
-			<div class="nav-actions">
-				{#if auth.isDemo}
-					<span class="tag-pill">demo mode</span>
-				{/if}
-				{#if timer.open}
-					<a
-						href="/tracking"
-						class="timer-chip"
-						class:paused={timer.paused}
-						class:failed={!!timer.error}
-						onclick={closeMenu}
-						title="{timer.session?.NodeTitle}{timer.paused ? ' (paused)' : ''}"
-					>
-						{timer.error ? 'Timer needs you' : `${timer.display}${timer.countInSeconds ? 's' : ''}`}
-					</a>
-				{/if}
-				<div class="dropdown">
-					<button
-						type="button"
-						class="primary"
-						aria-expanded={dropdown === 'new'}
-						onclick={() => toggle('new')}
-					>
-						+ New <span class="caret" aria-hidden="true">▾</span>
-					</button>
-					{#if dropdown === 'new'}
-						<div class="menu right">
-							<a href="/logs/new" onclick={closeMenu}>Log</a>
-							<a href="/actions/new" onclick={closeMenu}>Action</a>
-							{#if !timer.open}
-								<a href="/tracking?start" onclick={closeMenu}>Start a timer</a>
-							{/if}
-						</div>
-					{/if}
-				</div>
-				<div class="dropdown">
-					<button
-						type="button"
-						class="icon-button"
-						aria-label="Settings menu"
-						aria-expanded={dropdown === 'account'}
-						onclick={() => toggle('account')}
-					>
-						<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-							<circle cx="12" cy="12" r="3" />
-							<path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.6 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
-						</svg>
-						<span class="mobile-label">Settings</span>
-					</button>
-					{#if dropdown === 'account'}
-						<div class="menu right">
-							<a href="/settings" onclick={closeMenu}>Settings</a>
-							<button type="button" class="menu-item danger-text" onclick={handleLogout}>Log out</button>
-						</div>
-					{/if}
-				</div>
-			</div>
-		</div>
-	</div>
-</nav>
+			</a>
+		{/if}
+		<Dropdown items={newItems} look="button" align="right" label="New">
+			{#snippet trigger()}+ New ▾{/snippet}
+		</Dropdown>
+		<Dropdown items={themeItems} look="plain" align="right" label="Theme: {theme.nameOf(theme.current)}">
+			{#snippet trigger()}{theme.info.glyph}{/snippet}
+		</Dropdown>
+		<Dropdown items={gearItems} look="plain" align="right" label="Settings menu">
+			{#snippet trigger()}⚙{/snippet}
+		</Dropdown>
+	</span>
+</header>
 
 <style>
-	nav {
-		border-bottom: 1px solid var(--border);
-		background: var(--bg-elevated);
-	}
-	.nav-inner {
+	.menubar {
+		position: sticky;
+		top: 0;
+		z-index: 30;
 		display: flex;
+		flex-wrap: wrap;
 		align-items: center;
-		padding: 0.85rem 1.5rem;
-		gap: 1.25rem;
+		gap: 2px;
+		min-height: 34px;
+		padding: 0 10px;
+		background: var(--paper);
+		border-bottom: var(--line);
+		font-family: var(--font-ui);
+		font-size: 18px;
 	}
-	.nav-bar {
-		display: flex;
-		align-items: center;
-		gap: 1rem;
-		flex-shrink: 0;
+	.item {
+		padding: 2px 10px;
+		color: var(--ink);
+		text-decoration: none;
+	}
+	.item:hover {
+		background: var(--head);
+		color: var(--ink);
+	}
+	.item.on,
+	.item.on:hover {
+		background: var(--sel-bg);
+		color: var(--sel-fg);
 	}
 	.brand {
 		font-weight: 700;
-		color: var(--text);
-		white-space: nowrap;
 	}
-	.menu-toggle {
-		display: none;
-		padding: 0.4rem 0.6rem;
-		flex-shrink: 0;
-	}
-	.menu-icon,
-	.menu-icon::before,
-	.menu-icon::after {
-		display: block;
-		width: 18px;
-		height: 2px;
-		background: var(--text);
-		position: relative;
-	}
-	.menu-icon::before,
-	.menu-icon::after {
-		content: '';
-		position: absolute;
-	}
-	.menu-icon::before {
-		top: -6px;
-	}
-	.menu-icon::after {
-		top: 6px;
-	}
-	.nav-collapse {
+	.right {
+		margin-left: auto;
 		display: flex;
+		flex-wrap: wrap;
 		align-items: center;
-		justify-content: space-between;
-		flex-wrap: wrap;
-		flex: 1;
-		min-width: 0;
-		gap: 0.75rem 1.25rem;
+		gap: 12px;
+		padding: 3px 0;
 	}
-	.nav-links {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 1.25rem;
-	}
-	.nav-actions {
-		display: flex;
-		align-items: center;
-		flex-wrap: wrap;
-		gap: 0.6rem;
-	}
-	nav a {
-		color: var(--text-muted);
-	}
-	nav a:hover {
-		color: var(--text);
+	.timer {
 		text-decoration: none;
-	}
-	nav a.current,
-	.link-button.current {
-		color: var(--text);
-	}
-	.link-button {
-		background: none;
-		border: none;
-		padding: 0;
-		color: var(--text-muted);
-		font: inherit;
-		cursor: pointer;
-	}
-	.link-button:hover {
-		color: var(--text);
-		background: none;
-	}
-	.caret {
-		font-size: 0.75em;
-	}
-	.icon-button {
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		padding: 0.4rem 0.5rem;
-	}
-	.dropdown {
-		position: relative;
-	}
-	.mobile-label {
-		display: none;
-	}
-	.menu {
-		position: absolute;
-		top: calc(100% + 0.4rem);
-		left: 0;
-		z-index: 50;
-		min-width: 170px;
-		display: flex;
-		flex-direction: column;
-		padding: 0.3rem;
-		background: var(--bg-elevated);
-		border: 1px solid var(--border);
-		border-radius: var(--radius);
-		box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
-	}
-	.menu.right {
-		left: auto;
-		right: 0;
-	}
-	.menu a,
-	.menu .menu-item {
-		padding: 0.45rem 0.65rem;
-		border-radius: 6px;
-		white-space: nowrap;
-	}
-	.menu a:hover,
-	.menu .menu-item:hover {
-		background: var(--bg-hover);
-	}
-	.menu .menu-item {
-		background: none;
-		border: none;
-		text-align: left;
-		font: inherit;
-		cursor: pointer;
-	}
-	.danger-text {
-		color: var(--danger);
-	}
-	nav a.timer-chip {
-		color: var(--accent);
-		border: 1px solid var(--accent);
-		border-radius: 999px;
-		padding: 0.25rem 0.7rem;
-		font-weight: 600;
 		font-variant-numeric: tabular-nums;
-		text-align: center;
 	}
-	nav a.timer-chip.paused {
-		color: var(--text-muted);
-		border-color: var(--border);
-	}
-	nav a.timer-chip.failed {
-		color: var(--danger);
-		border-color: var(--danger);
-	}
-
-	@media (max-width: 860px) {
-		.nav-inner {
-			flex-direction: column;
-			align-items: stretch;
-			padding: 0.75rem 1rem;
-			gap: 0;
-		}
-		.nav-bar {
-			justify-content: space-between;
-		}
-		.menu-toggle {
-			display: flex;
-			align-items: center;
-			justify-content: center;
-		}
-		.nav-collapse {
-			display: none;
-			flex-direction: column;
-			align-items: stretch;
-			padding: 0.25rem 0 0.25rem;
-			gap: 1rem;
-		}
-		.nav-collapse.open {
-			display: flex;
-		}
-		.nav-links {
-			flex-direction: column;
-			gap: 0;
-		}
-		.nav-actions {
-			flex-direction: column;
-			align-items: stretch;
-		}
-		.nav-actions a,
-		.nav-actions button {
-			width: 100%;
-		}
-		.nav-links > a,
-		.nav-links .link-button {
-			display: block;
-			width: 100%;
-			text-align: left;
-			padding: 0.65rem 0.1rem;
-			border-bottom: 1px solid var(--border);
-		}
-		.mobile-label {
-			display: inline;
-		}
-		.icon-button {
-			gap: 0.4rem;
-		}
-		/* In the phone menu the dropdowns open in place instead of floating. */
-		.menu,
-		.menu.right {
-			position: static;
-			box-shadow: none;
-			border: none;
-			padding: 0 0 0 0.75rem;
-			background: none;
-		}
-		.nav-links .menu a {
-			padding: 0.55rem 0.1rem;
-			border-bottom: 1px solid var(--border);
-			border-radius: 0;
-		}
-		.nav-actions .menu a,
-		.nav-actions .menu .menu-item {
-			text-align: left;
-		}
+	.timer:hover {
+		background: none;
+		color: inherit;
 	}
 </style>

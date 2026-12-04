@@ -1,0 +1,146 @@
+/*
+ * Design tokens: the one place to tune the look, one block per theme.
+ *
+ * Everything else (base.css, the $lib/wb components, page styles) reads these
+ * variables, so changing a value here changes it everywhere. Nothing outside this
+ * file should hard-code a hex colour, a font name or an animation timing.
+ *
+ * A theme is a [data-theme] block on <html> that overrides some of the Workbench
+ * values below. The theme store ($lib/stores/theme.svelte.ts) sets the attribute;
+ * app.html sets it before first paint so there's no flash of the wrong theme.
+ * To add a theme: copy the Classic block, give it a new name, and add it to
+ * THEMES in the theme store.
+ *
+ * Each block also matches a plain [data-theme] element, so a small preview (the
+ * swatches in Settings) can wear a theme other than the page's.
+ */
+
+/* ======================= Workbench (the default) ======================= */
+:root,
+[data-theme='workbench'] {
+	/* ---- Colour: one ink, one paper, one alarm ---- */
+	--ink: #17150f; /* text and marks: dots, filled cells, carets */
+	--paper: #f4efe1; /* window surface */
+	--desk: #d8d1ba; /* the background behind windows */
+	--desk-dot: #cbc3a8; /* the desk's dither, and light hatch fills */
+	--head: #e9e3cf; /* column heads, group bars, status bars */
+	--field: #fff9e8; /* inputs and selects */
+	--note: #ede7d3; /* callouts and footnote strips inside windows */
+	--dim: #e4dec9; /* a parent row whose child column is open */
+	--ash: #8a846c; /* disabled text and outlines, heat level 2 */
+	--ash-soft: #e2dbc2; /* the faint hatch on "Outside" */
+	--muted: #5f5a48; /* secondary text (pages not yet rebuilt) */
+	/* Alarm is only for open questions, the text cursor, discard and overload.
+	   Never decorative. */
+	--alarm: #bf3a17;
+	--alarm-soft: #ebc9bc; /* the stripe in the overload banner */
+
+	/* Roles: what a colour is *for*. Components use these, not ink/paper directly,
+	   for the things a theme is most likely to restyle. */
+	--rule: var(--ink); /* every border and divider */
+	--sel-bg: var(--ink); /* selection, default button, solid pills */
+	--sel-fg: var(--paper);
+	--bar-bg: var(--ink); /* the F-key bar */
+	--bar-fg: var(--paper);
+
+	/* ---- Type: two faces, two jobs ---- */
+	--font-ui: 'Pixelify Sans', ui-monospace, sans-serif; /* chrome, titles, lists */
+	--font-read: 'Space Mono', ui-monospace, monospace; /* anything you read or write */
+	--font-code: 'Space Mono', ui-monospace, monospace;
+	--smoothing: none; /* keep the pixel face crisp */
+	--text-label: 14px; /* labels and status bars: never smaller */
+	--text-ui: 17px; /* list rows, buttons, menu bar */
+	--text-read: 15px; /* log text, markdown */
+	--text-title: 24px; /* window title and section head */
+	--text-display: 32px; /* page title */
+	--leading-read: 1.55;
+
+	/* ---- Structure ---- */
+	--line-w: 2px;
+	--line: var(--line-w) solid var(--rule);
+	--line-dotted: var(--line-w) dotted var(--rule);
+	--shadow: 6px 6px 0 var(--ink); /* windows: hard, no blur */
+	--shadow-menu: 4px 4px 0 var(--ink); /* dropdowns and toasts */
+	--shadow-dialog: 8px 8px 0 var(--ink);
+	--shadow-btn: 2px 2px 0 var(--ink);
+	--shadow-card: 3px 3px 0 var(--ink); /* small cards inside a window */
+	--shadow-alarm: 2px 2px 0 var(--alarm); /* discard buttons, failure toasts */
+	--field-inset: inset 2px 2px 0 var(--desk-dot);
+	--radius-btn: 6px;
+	--radius-win: 0px; /* windows stay square */
+	--radius-pill: 999px;
+	--row-h: 40px; /* a list row */
+	--titlebar-h: 32px;
+	--gap-desk: 36px; /* space between windows on the desk */
+
+	/* ---- Textures ---- */
+	--stripes: repeating-linear-gradient(0deg, var(--ink) 0 2px, transparent 2px 4px); /* titlebar */
+	/* the desk: two offset 45° gradients make a 1-bit checker dither */
+	--desk-image:
+		linear-gradient(45deg, var(--desk-dot) 25%, transparent 25%, transparent 75%, var(--desk-dot) 75%),
+		linear-gradient(45deg, var(--desk-dot) 25%, transparent 25%, transparent 75%, var(--desk-dot) 75%);
+
+	/* ---- Motion: steps only, never easing curves ----
+	   Each token is a duration plus the steps() timing that goes with it.
+	   Tune here; motion.css and the components only reference these. */
+	--t-tick: 100ms; /* blink, cursor, selection move */
+	--e-tick: steps(1);
+	--t-snap: 120ms; /* button press, toast, dropdown row */
+	--e-snap: steps(4);
+	--t-open: 400ms; /* window zoom, menu unroll */
+	--e-open: steps(6);
+	--t-dissolve: 700ms; /* page change, boot flash (5 frames) */
+	--e-dissolve: steps(5);
+	--t-loop: 1s; /* timer digits, loading chase, marching live pill */
+	--e-loop: steps(1);
+}
+
+/* ========== Classic: the original dark look, on the new layouts ========== */
+:root[data-theme='classic'],
+[data-theme='classic'] {
+	color-scheme: dark;
+
+	--ink: #e7e9ee;
+	--paper: #171a21;
+	--desk: #0f1115;
+	--desk-dot: #2a2f3a;
+	--head: #1f232c;
+	--field: #12151b;
+	--note: #1f232c;
+	--dim: #1f232c;
+	--ash: #9096a3;
+	--ash-soft: #2a2f3a;
+	--muted: #9096a3;
+	--alarm: #f2777a;
+	--alarm-soft: #4a2a2e;
+
+	--rule: #2a2f3a;
+	--sel-bg: #6ea8fe;
+	--sel-fg: #0b0d12;
+	--bar-bg: #171a21;
+	--bar-fg: #e7e9ee;
+
+	--font-ui: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+	--font-read: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+	--font-code: ui-monospace, 'Cascadia Code', Consolas, monospace;
+	--smoothing: auto;
+	--text-label: 12px;
+	--text-ui: 15px;
+	--text-read: 15px;
+	--text-title: 20px;
+	--text-display: 26px;
+
+	--line-w: 1px;
+	--shadow: 0 8px 24px rgb(0 0 0 / 0.35);
+	--shadow-menu: 0 8px 24px rgb(0 0 0 / 0.45);
+	--shadow-dialog: 0 16px 48px rgb(0 0 0 / 0.55);
+	--shadow-btn: none;
+	--shadow-card: none;
+	--shadow-alarm: none;
+	--field-inset: none;
+	--radius-btn: 8px;
+	--radius-win: 8px;
+
+	--stripes: none;
+	--desk-image: none;
+}

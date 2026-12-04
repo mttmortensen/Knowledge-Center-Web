@@ -64,7 +64,7 @@
 
 <div>
 	{#if error}
-		<p class="muted">{error}</p>
+		<p class="problem">{error}</p>
 	{/if}
 	{#if expanded}
 		<input
@@ -76,11 +76,13 @@
 			onkeydown={(e) => e.key === 'Enter' && e.preventDefault()}
 		/>
 	{/if}
-	<div class="row" style="flex-wrap: wrap; gap: 0.4rem; margin-bottom: 0.6rem;">
+	<div class="chips">
 		{#each visibleTags as tag (tag.TagId)}
 			<button
 				type="button"
+				class="chip"
 				class:selected={selectedIds.includes(tag.TagId)}
+				aria-pressed={selectedIds.includes(tag.TagId)}
 				onclick={() => toggle(tag.TagId)}
 			>
 				{tag.Name}
@@ -88,49 +90,68 @@
 		{/each}
 		{#if expanded}
 			{#if visibleTags.length === 0}
-				<span class="muted">No tags match "{search.trim()}".</span>
+				<span class="none">No tags match “{search.trim()}”.</span>
 			{/if}
 			{#if allTags.length > COLLAPSED_LIMIT}
-				<button type="button" class="toggle" onclick={() => setExpanded(false)}>Show less</button>
+				<button type="button" class="chip toggle" onclick={() => setExpanded(false)}>Show less</button>
 			{/if}
 		{:else if hiddenCount > 0}
-			<button type="button" class="toggle" onclick={() => setExpanded(true)}>
+			<button type="button" class="chip toggle" onclick={() => setExpanded(true)}>
 				View all ({allTags.length})
 			</button>
 		{/if}
 	</div>
-	<div class="row new-tag">
+	<div class="new-tag">
 		<input
 			type="text"
 			placeholder="New tag name"
 			bind:value={newTagName}
 			onkeydown={(e) => e.key === 'Enter' && (e.preventDefault(), createTag())}
 		/>
-		<button type="button" onclick={createTag} disabled={creating}>Add tag</button>
+		<button type="button" class="small" onclick={createTag} disabled={creating}>+ Add tag</button>
 	</div>
 </div>
 
 <style>
-	button.selected {
-		background: var(--accent);
-		border-color: var(--accent);
-		color: #0b0d12;
+	/* Tags are pills you press: picked ones are inverted. */
+	.chips {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 8px;
+		margin-bottom: 10px;
 	}
-
-	button.toggle {
-		background: transparent;
+	.chip {
+		padding: 0 10px;
+		border-radius: var(--radius-pill);
+		box-shadow: none;
+		font-size: 15px;
+		font-weight: 400;
+		line-height: 1.5;
+	}
+	.chip.selected,
+	.chip.selected:hover:not(:disabled) {
+		background: var(--sel-bg);
+		color: var(--sel-fg);
+	}
+	.chip.toggle {
 		border-style: dashed;
 	}
-
-	.tag-search {
-		margin-bottom: 0.6rem;
+	.none {
+		font-family: var(--font-ui);
+		font-size: 15px;
 	}
-
+	.tag-search {
+		margin-bottom: 10px;
+	}
+	.new-tag {
+		display: flex;
+		gap: 10px;
+		align-items: center;
+	}
 	.new-tag input {
-		flex: 0 1 16rem;
+		flex: 0 1 260px;
 		min-width: 0;
 	}
-
 	.new-tag button {
 		white-space: nowrap;
 		flex-shrink: 0;

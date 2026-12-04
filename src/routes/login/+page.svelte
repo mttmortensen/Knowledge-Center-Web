@@ -3,6 +3,7 @@
 	import { browserSupportsWebAuthn } from '@simplewebauthn/browser';
 	import { loginDemo, passkeyError, signInWithPasskey } from '$lib/api/auth';
 	import { auth } from '$lib/stores/auth.svelte';
+	import { Button, Window } from '$lib/wb';
 
 	let error = $state('');
 	let submitting = $state(false);
@@ -27,70 +28,79 @@
 	}
 </script>
 
+<!-- Sign-in: one small window centred on the desk. No menu bar until you're in. -->
 <div class="login-wrap">
-	<div class="card login-card">
-		<h1>KC</h1>
-		<p class="muted">Sign in with your passkey: Face ID, Windows Hello or a fingerprint.</p>
+	<div class="login">
+		<Window title="◆ KC · Sign in">
+			{#snippet status()}Passkeys only · no passwords{/snippet}
+			<div class="body">
+				<h1>Knowledge Center</h1>
+				<p>Sign in with your passkey: Face ID, Windows Hello or a fingerprint.</p>
 
-		{#if !supported}
-			<div class="error-banner">This browser doesn't support passkeys. Try a current Chrome, Edge or Safari.</div>
-		{/if}
-		{#if error}
-			<div class="error-banner">{error}</div>
-		{/if}
+				{#if !supported}
+					<p class="problem">This browser doesn't support passkeys. Try a current Chrome, Edge or Safari.</p>
+				{/if}
+				{#if error}<p class="problem">{error}</p>{/if}
 
-		<button
-			type="button"
-			class="primary"
-			disabled={submitting || !supported}
-			onclick={() => run(signInWithPasskey)}
-			style="width: 100%;"
-		>
-			{submitting ? 'Waiting for your device…' : 'Sign in with passkey'}
-		</button>
+				<Button variant="default" class="wide" disabled={submitting || !supported} onclick={() => run(signInWithPasskey)}>
+					{submitting ? 'Waiting for your device…' : 'Sign in with passkey'}
+				</Button>
+				<a href="/login/setup" class="small-link">First time on this device? Use a setup code</a>
 
-		<a href="/login/setup" class="setup-link">First time on this device? Use a setup code</a>
+				<div class="divider"><span>or</span></div>
 
-		<div class="divider"><span>or</span></div>
-
-		<button type="button" onclick={() => run(loginDemo)} disabled={submitting} style="width: 100%;">
-			Continue in demo mode
-		</button>
+				<Button class="wide" disabled={submitting} onclick={() => run(loginDemo)}>Continue in demo mode</Button>
+			</div>
+		</Window>
 	</div>
 </div>
 
 <style>
+	/* Fills the space between the top of the page and the F-key bar. */
 	.login-wrap {
-		min-height: 100vh;
+		min-height: calc(100dvh - 40px);
+		display: grid;
+		place-items: center;
+		padding: 24px 16px;
+	}
+	.login {
+		width: min(400px, 100%);
+	}
+	.body {
+		padding: 20px 22px 22px;
 		display: flex;
-		align-items: center;
-		justify-content: center;
-		padding: 1rem;
+		flex-direction: column;
+		gap: 14px;
 	}
-	.login-card {
+	h1 {
+		margin: 0;
+		font-size: var(--text-title);
+	}
+	p {
+		margin: 0;
+		font-size: 14px;
+	}
+	.problem::before {
+		content: '! ';
+		font-weight: 700;
+	}
+	.body :global(.wide) {
 		width: 100%;
-		max-width: 360px;
 	}
-	.setup-link {
-		display: block;
-		margin-top: 0.9rem;
-		text-align: center;
-		font-size: 0.85rem;
-		color: var(--text-muted);
+	.small-link {
+		align-self: center;
+		font-size: 15px;
 	}
 	.divider {
 		display: flex;
 		align-items: center;
-		gap: 0.75rem;
-		margin: 1.1rem 0;
-		color: var(--text-muted);
-		font-size: 0.8rem;
+		gap: 10px;
+		font-size: 14px;
 	}
 	.divider::before,
 	.divider::after {
 		content: '';
 		flex: 1;
-		height: 1px;
-		background: var(--border);
+		border-top: var(--line-dotted);
 	}
 </style>

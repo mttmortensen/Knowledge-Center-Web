@@ -1,11 +1,17 @@
+<!--
+	Ticks per Knowledge Node as rows of dots: one dot per Tick, growing outward
+	from the node's name. When the busiest node has more Ticks than fit across,
+	each dot stands for several (said in the legend). Today's Ticks wear the ring.
+
+	Built to sit edge to edge inside a Workbench <Window> (no padding of its own on
+	the sides): toolbar strip, dotted rows, legend strip. Used on the dashboard, the
+	Tracking page and a node's page.
+-->
 <script lang="ts">
 	import type { TrackingCheckIn } from '$lib/types/api';
 	import { ticksByNode, ticksPerDot, todayKey } from '$lib/tracking/format';
 	import { formatDay } from '$lib/seasons/stats';
-
-	// Ticks per Knowledge Node as rows of dots: one dot per Tick, growing
-	// outward from the node's name. When the busiest node has more Ticks than
-	// fit across, each dot stands for several (said under the chart).
+	import { Dot, Segmented } from '$lib/wb';
 
 	interface Range {
 		label: string;
@@ -35,7 +41,7 @@
 
 	const DOT = 10;
 	const GAP = 4;
-	/** The track's padding plus the today ring's extra margin. */
+	/** The today ring's extra margin. */
 	const EDGE = 8;
 
 	// svelte-ignore state_referenced_locally
@@ -54,7 +60,10 @@
 	const rows = $derived(ticksByNode(checkIns, from));
 	const shown = $derived(showAll ? rows : rows.slice(0, maxRows));
 	const total = $derived(rows.reduce((sum, r) => sum + r.Ticks, 0));
-	const perDot = $derived(ticksPerDot(rows[0]?.Ticks ?? 0, trackWidth ? (trackWidth - EDGE + GAP) / (DOT + GAP) : 30));
+	const lastDay = $derived(rows.reduce((last, r) => (r.LastDay > last ? r.LastDay : last), ''));
+	const perDot = $derived(
+		ticksPerDot(rows[0]?.Ticks ?? 0, trackWidth ? (trackWidth - EDGE + GAP) / (DOT + GAP) : 30)
+	);
 
 	function dots(ticks: number): number {
 		return Math.ceil(ticks / perDot);
@@ -63,20 +72,25 @@
 
 <div class="tick-chart">
 	<div class="toolbar">
-		<span class="muted total">{total} {total === 1 ? 'Tick' : 'Ticks'}{showNames ? ` on ${rows.length} ${rows.length === 1 ? 'node' : 'nodes'}` : ''}</span>
-		<div class="ranges" role="group" aria-label="Time range">
-			{#each ranges as r, i (r.label)}
-				<button type="button" aria-pressed={i === rangeIndex} onclick={() => (rangeIndex = i)}>{r.label}</button>
-			{/each}
-		</div>
+		<span class="total">
+			{total}
+			{total === 1 ? 'Tick' : 'Ticks'}{showNames ? ` on ${rows.length} ${rows.length === 1 ? 'node' : 'nodes'}` : ''}{lastDay
+				? ` · Last Tick ${formatDay(lastDay, true)}`
+				: ''}
+		</span>
+		<Segmented
+			label="Time range"
+			options={ranges.map((r, i) => ({ value: i, label: r.label }))}
+			bind:value={rangeIndex}
+		/>
 	</div>
 
 	{#if rows.length === 0}
-		<p class="muted empty">No Ticks in this range. Tick a node off from its page, or when you save a timer.</p>
+		<p class="empty">No Ticks in this range. Tick a node off from its page, or when you save a timer.</p>
 	{:else}
-		<div class="grid" class:no-names={!showNames} role="list">
+		<div role="list">
 			{#each shown as r (r.NodeId)}
-				<div class="row" role="listitem">
+				<div class="row" class:no-names={!showNames} role="listitem">
 					{#if showNames}
 						<div class="name">
 							<a href="/nodes/{r.NodeId}">{r.NodeTitle}</a>
@@ -89,8 +103,8 @@
 						bind:clientWidth={trackWidth}
 						title="{r.Ticks} {r.Ticks === 1 ? 'Tick' : 'Ticks'}, last {formatDay(r.LastDay)}"
 					>
-						{#each { length: dots(r.Ticks) } as _, d}
-							<span class="dot" class:today={d >= dots(r.Ticks) - Math.ceil(r.TodayTicks / perDot)}></span>
+						{#each { length: dots(r.Ticks) }, d (d)}
+							<Dot today={d >= dots(r.Ticks) - Math.ceil(r.TodayTicks / perDot)} size={DOT} />
 						{/each}
 					</div>
 					<span class="count">{r.Ticks}</span>
@@ -98,11 +112,11 @@
 			{/each}
 		</div>
 
-		<div class="foot muted">
-			<span><i class="dot"></i> {perDot === 1 ? '1 Tick' : `${perDot} Ticks`}</span>
-			<span><i class="dot today"></i> today</span>
+		<div class="foot">
+			<span class="key"><Dot size={DOT} /> {perDot === 1 ? '1 Tick' : `${perDot} Ticks`}</span>
+			<span class="key"><Dot size={DOT} today /> today</span>
 			{#if rows.length > maxRows}
-				<button type="button" class="link" onclick={() => (showAll = !showAll)}>
+				<button type="button" class="more" onclick={() => (showAll = !showAll)}>
 					{showAll ? 'Show fewer' : `Show all ${rows.length}`}
 				</button>
 			{/if}
@@ -111,122 +125,78 @@
 </div>
 
 <style>
-	.tick-chart {
-		display: flex;
-		flex-direction: column;
-		gap: 0.75rem;
-	}
 	.toolbar {
 		display: flex;
 		justify-content: space-between;
 		align-items: center;
-		gap: 0.5rem;
 		flex-wrap: wrap;
+		gap: 10px;
+		padding: 12px 14px;
+		border-bottom: var(--line);
 	}
 	.total {
-		font-size: 0.85rem;
-	}
-	.ranges {
-		display: inline-flex;
-		border: 1px solid var(--border);
-		border-radius: var(--radius);
-		overflow: hidden;
-	}
-	.ranges button {
-		border: 0;
-		border-radius: 0;
-		background: transparent;
-		padding: 0.25rem 0.6rem;
-		font-size: 0.8rem;
-		color: var(--text-muted);
-	}
-	.ranges button + button {
-		border-left: 1px solid var(--border);
-	}
-	.ranges button[aria-pressed='true'] {
-		background: var(--bg-hover);
-		color: var(--text);
+		font-size: 15px;
 	}
 	.empty {
 		margin: 0;
-	}
-	.grid {
-		display: grid;
-		grid-template-columns: minmax(5rem, min(11rem, 35%)) minmax(0, 1fr) auto;
-		column-gap: 0.75rem;
-		row-gap: 0.55rem;
-		align-items: center;
-	}
-	.grid.no-names {
-		grid-template-columns: minmax(0, 1fr) auto;
+		padding: 14px;
+		font-size: 14px;
 	}
 	.row {
-		display: contents;
+		display: grid;
+		grid-template-columns: minmax(140px, 230px) minmax(0, 1fr) 40px;
+		gap: 10px;
+		align-items: center;
+		padding: 8px 14px;
+		border-bottom: var(--line-dotted);
+	}
+	.row:last-child {
+		border-bottom: 0;
+	}
+	.row.no-names {
+		grid-template-columns: minmax(0, 1fr) 40px;
 	}
 	.name {
 		display: flex;
 		flex-direction: column;
 		min-width: 0;
+		font-size: 16px;
+		line-height: 1.15;
 	}
-	.name a,
-	.name small {
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
+	.name a {
+		overflow-wrap: anywhere;
 	}
 	.name small {
-		color: var(--text-muted);
-		font-size: 0.72rem;
+		font-size: 13px;
 	}
 	.track {
 		display: flex;
+		align-items: center;
 		gap: 4px;
-		padding: 3px;
+		min-width: 0;
+		/* Room for the today ring so it isn't clipped. */
+		padding: 4px;
 		overflow: hidden;
 	}
-	.dot {
-		flex: none;
-		display: inline-block;
-		width: 10px;
-		height: 10px;
-		border-radius: 50%;
-		background: var(--tick);
-	}
-	.track .dot.today {
-		margin-left: 2px;
-	}
-	.dot.today {
-		box-shadow: 0 0 0 2px var(--bg-elevated), 0 0 0 3px var(--tick);
-	}
 	.count {
-		font-variant-numeric: tabular-nums;
-		font-weight: 600;
 		text-align: right;
-		min-width: 1.5rem;
+		font-weight: 700;
 	}
 	.foot {
 		display: flex;
 		align-items: center;
-		gap: 1rem;
-		font-size: 0.78rem;
 		flex-wrap: wrap;
+		gap: 6px 16px;
+		padding: 8px 14px;
+		border-top: var(--line);
+		font-size: 14px;
 	}
-	.foot span {
+	.key {
 		display: inline-flex;
 		align-items: center;
-		gap: 0.35rem;
+		gap: 6px;
 	}
-	.foot .dot {
-		width: 8px;
-		height: 8px;
-	}
-	button.link {
+	.more {
 		margin-left: auto;
-		background: none;
-		border: 0;
-		padding: 0;
-		color: var(--accent);
-		font-size: 0.78rem;
-		cursor: pointer;
 	}
 </style>

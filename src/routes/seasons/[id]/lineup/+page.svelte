@@ -1,3 +1,12 @@
+<!--
+	Lineup editor (boards "Season · Plan" and "Season · Overload"): every live
+	domain with a Focus / Passive / Resting toggle and an optional note.
+
+	Toggles only change the lineup on screen; Save sends the whole lineup in one
+	PUT, so a focus overload warning can only come back from Save. When it does,
+	"Before you do that" opens beside the lineup (FocusOverloadWindow) and the
+	lineup dims and goes inert until you go back to it.
+-->
 <script lang="ts">
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
@@ -14,11 +23,9 @@
 		type LineupEntry,
 		type LineupRole
 	} from '$lib/seasons/lineup';
-	import type { Domain, SeasonDetails } from '$lib/types/api';
-	import FocusOverloadDialog from '$lib/components/seasons/FocusOverloadDialog.svelte';
-
-	// Toggles only change the lineup on screen; Save sends the whole lineup in one
-	// PUT, so a focus overload warning can only come back from Save.
+	import type { Domain, SeasonDetails, SeasonDomainInput, SeasonOverloadWarning } from '$lib/types/api';
+	import FocusOverloadWindow from '$lib/components/seasons/FocusOverloadWindow.svelte';
+	import { Button, Desk, Segmented, Window, useKeys } from '$lib/wb';
 
 	const seasonId = $derived(Number(page.params.id));
 	const roles: LineupRole[] = ['Focus', 'Passive', 'Resting'];
@@ -29,7 +36,7 @@
 	let loading = $state(true);
 	let saving = $state(false);
 	let error = $state('');
-	let overloadDialog = $state<FocusOverloadDialog>();
+	let overload = $state<{ warning: SeasonOverloadWarning; input: SeasonDomainInput[] } | null>(null);
 
 	const focus = $derived(focusCount(lineup));
 	const level = $derived(expectedOverloadLevel(focus));
@@ -63,206 +70,209 @@
 	}
 
 	async function save() {
+		if (saving || auth.isDemo || overload) return;
 		saving = true;
 		error = '';
 		const input = toLineupInput(lineup);
 		try {
 			const result = await seasonsApi.setDomains(seasonId, input);
 			if ('saved' in result) saved(result.saved);
-			else overloadDialog?.open(result.warning, input);
+			else overload = { warning: result.warning, input };
 		} catch (err) {
 			error = err instanceof Error ? err.message : 'Failed to save the lineup.';
 		} finally {
 			saving = false;
 		}
 	}
+
+	useKeys(() => [
+		{ key: 'Tab', label: 'Next field' },
+		{ key: 'F2', label: 'Save lineup', run: save, disabled: saving || auth.isDemo || !season },
+		{ key: 'Esc', label: 'Cancel', run: () => goto(`/seasons/${seasonId}`) }
+	]);
 </script>
 
-<div class="container narrow">
-	<div class="breadcrumb">
-		<a href="/seasons">Seasons</a> /
-		<a href="/seasons/{seasonId}">{season?.Name ?? '…'}</a> / Lineup
-	</div>
-
-	{#if error}
-		<div class="error-banner">{error}</div>
-	{/if}
+<Desk>
+	{#if error}<p class="problem wide">{error}</p>{/if}
 
 	{#if loading && !season}
-		<p class="muted">Loading…</p>
+		<p class="empty">Loading…</p>
 	{:else if season}
-		<div class="row-between heading">
-			<h1>Lineup</h1>
-			<div class="row">
-				<span class="muted">Focus {focus} of {MAX_FOCUS}</span>
-				<div class="slots" aria-hidden="true">
-					{#each { length: Math.max(MAX_FOCUS, focus) } as _, i (i)}
-						<span class="slot" class:on={i < focus && i < MAX_FOCUS} class:over={i < focus && i >= MAX_FOCUS}
-						></span>
-					{/each}
-				</div>
-			</div>
-		</div>
+		<div class="desk-row">
+			<div class="desk-col" class:dimmed={overload} style="--basis:760px; --grow:0" inert={!!overload}>
+				<Window title="Lineup · {season.Name}">
+					{#snippet status()}{focus} Focus · {Object.values(lineup).filter((e) => e.role === 'Passive').length} Passive{/snippet}
+					{#snippet statusEnd()}<a href="/seasons/{seasonId}">‹ {season?.Name}</a>{/snippet}
+					<div class="count" class:over={focus > MAX_FOCUS}>
+						<span>Focus {focus} of {MAX_FOCUS}</span>
+						<span class="slots" aria-hidden="true">
+							{#each { length: Math.max(MAX_FOCUS, focus) } as _, i (i)}
+								<span class="slot" class:on={i < focus} class:extra={i >= MAX_FOCUS}></span>
+							{/each}
+						</span>
+					</div>
 
-		<div class="card">
-			{#each domains as d (d.DomainId)}
-				{@const entry = lineup[d.DomainId]}
-				<div class="domain-row" class:archived={d.IsArchived}>
-					<div class="name">
-						<b>{d.DomainName}</b>
-						{#if d.IsArchived}<span class="muted">Archived, can only be removed</span>{/if}
-						{#if entry.role !== 'Resting'}
+					{#each domains as d (d.DomainId)}
+						{@const entry = lineup[d.DomainId]}
+						<div class="domain">
+							<span class="name">
+								{d.DomainName}
+								{#if d.IsArchived}<span class="archived">Archived · can only be removed</span>{/if}
+							</span>
+							<Segmented
+								label="Role for {d.DomainName}"
+								options={roles.map((r) => ({
+									value: r,
+									label: r,
+									disabled: d.IsArchived && r !== 'Resting'
+								}))}
+								bind:value={entry.role}
+							/>
 							<input
-								id="note-{d.DomainId}"
 								class="note"
 								type="text"
 								maxlength="300"
-								placeholder="Note (optional), e.g. Covered at work"
+								placeholder={entry.role === 'Resting' ? '' : 'Note (optional)'}
 								aria-label="Note for {d.DomainName}"
+								disabled={entry.role === 'Resting'}
 								bind:value={entry.note}
 							/>
+						</div>
+					{/each}
+
+					<p class="foot">
+						{#if focus === 0}
+							A season needs at least one Focus domain before it can start.
+						{:else if level > 0}
+							More than {MAX_FOCUS} Focus domains asks you to confirm first. Move extras to Passive or leave them
+							Resting.
+						{:else}
+							Passive domains stay in the season but don't count toward the Focus limit.
 						{/if}
-					</div>
-					<div class="seg" role="group" aria-label="Role for {d.DomainName}">
-						{#each roles as role (role)}
-							<button
-								type="button"
-								class="r-{role.toLowerCase()}"
-								aria-pressed={entry.role === role}
-								disabled={d.IsArchived && role !== 'Resting'}
-								onclick={() => (entry.role = role)}>{role}</button
-							>
-						{/each}
-					</div>
-				</div>
-			{/each}
+					</p>
+					{#if auth.isDemo}<p class="foot">Changing the lineup is disabled in demo mode.</p>{/if}
 
-			<div class="footer">
-				<span class="muted">
-					{#if focus === 0}
-						A season needs at least one Focus domain before it can start.
-					{:else if level > 0}
-						More than {MAX_FOCUS} Focus domains brings up a warning you'll have to confirm.
-					{:else}
-						Passive domains stay in the season but don't count toward the Focus limit.
-					{/if}
-				</span>
-				<div class="row">
-					<a href="/seasons/{seasonId}"><button type="button">Cancel</button></a>
-					<button
-						type="button"
-						class={level > 0 ? 'danger' : 'primary'}
-						onclick={save}
-						disabled={saving || auth.isDemo}
-					>
-						{saving ? 'Saving…' : 'Save lineup'}
-					</button>
-				</div>
+					<div class="actions">
+						<Button href="/seasons/{seasonId}">Cancel</Button>
+						<Button variant="default" onclick={save} disabled={saving || auth.isDemo}>
+							{saving ? 'Saving…' : 'Save lineup'}
+						</Button>
+					</div>
+				</Window>
 			</div>
-		</div>
-		{#if auth.isDemo}
-			<p class="muted">Changing the lineup is disabled in demo mode.</p>
-		{/if}
 
-		<FocusOverloadDialog bind:this={overloadDialog} {seasonId} onsaved={saved} />
+			{#if overload}
+				<div class="desk-col" style="--basis:520px">
+					<FocusOverloadWindow
+						{seasonId}
+						warning={overload.warning}
+						lineup={overload.input}
+						onsaved={saved}
+						onclose={() => (overload = null)}
+					/>
+				</div>
+			{/if}
+		</div>
 	{/if}
-</div>
+</Desk>
 
 <style>
-	.narrow {
-		max-width: 760px;
+	.wide {
+		width: 100%;
 	}
-	.heading {
-		margin-bottom: 1rem;
+	/* Behind the overload window: still readable, clearly not the thing to touch. */
+	.dimmed {
+		opacity: 0.55;
 	}
-	h1 {
-		margin: 0;
+	.count {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		padding: 10px 14px;
+		border-bottom: var(--line);
+		background: var(--head);
+		font-family: var(--font-ui);
+		font-size: var(--text-ui);
+	}
+	/* Over the limit is the overload: the count and the extra slots go alarm. */
+	.count.over > span:first-child {
+		color: var(--alarm);
+		font-weight: 700;
 	}
 	.slots {
 		display: flex;
-		gap: 0.3rem;
+		gap: 6px;
 	}
 	.slot {
-		width: 1.6rem;
-		height: 0.55rem;
-		border-radius: 3px;
-		border: 1px solid var(--season-focus);
+		width: 18px;
+		height: 18px;
+		border: var(--line);
+		background: var(--field);
 	}
 	.slot.on {
-		background: var(--season-focus);
+		background: var(--ink);
 	}
-	.slot.over {
-		border-color: var(--danger);
-		background: var(--danger);
+	.slot.extra {
+		border-color: var(--alarm);
 	}
-	.domain-row {
+	.slot.extra.on {
+		background: var(--alarm);
+	}
+	.domain {
 		display: grid;
-		grid-template-columns: minmax(0, 1fr) auto;
-		gap: 0.75rem;
+		grid-template-columns: minmax(140px, 200px) auto minmax(0, 1fr);
+		gap: 14px;
 		align-items: center;
-		padding: 0.65rem 0;
-		border-top: 1px solid var(--border);
-	}
-	.domain-row:first-child {
-		border-top: 0;
-	}
-	.domain-row.archived {
-		opacity: 0.6;
+		padding: 8px 14px;
+		border-bottom: var(--line-dotted);
+		font-family: var(--font-ui);
+		font-size: var(--text-ui);
 	}
 	.name {
 		display: flex;
 		flex-direction: column;
-		gap: 0.3rem;
 		min-width: 0;
+		overflow-wrap: anywhere;
+	}
+	.archived {
+		font-size: 13px;
 	}
 	.note {
-		font-size: 0.85rem;
-		padding: 0.3rem 0.55rem;
+		padding: 3px 8px;
+		font-family: var(--font-read);
+		font-size: 13px;
 	}
-	.seg {
-		display: inline-flex;
-		border: 1px solid var(--border);
-		border-radius: var(--radius);
-		overflow: hidden;
+	.note:disabled {
+		visibility: hidden;
 	}
-	.seg button {
-		border: 0;
-		border-radius: 0;
-		padding: 0.35rem 0.75rem;
-		font-size: 0.85rem;
-		background: transparent;
-		color: var(--text-muted);
+	.foot {
+		margin: 0;
+		padding: 10px 14px;
+		border-top: var(--line);
+		font-family: var(--font-ui);
+		font-size: 14px;
+		line-height: 1.4;
 	}
-	.seg button + button {
-		border-left: 1px solid var(--border);
+	.foot + .foot {
+		border-top: var(--line-dotted);
 	}
-	.seg button[aria-pressed='true'].r-focus {
-		background: var(--season-focus-soft);
-		color: var(--season-focus);
-		font-weight: 600;
-	}
-	.seg button[aria-pressed='true'].r-passive {
-		background: var(--season-passive-soft);
-		color: var(--season-passive);
-		font-weight: 600;
-	}
-	.seg button[aria-pressed='true'].r-resting {
-		background: var(--bg-hover);
-		color: var(--text);
-	}
-	.footer {
+	.actions {
 		display: flex;
-		justify-content: space-between;
-		align-items: center;
 		flex-wrap: wrap;
-		gap: 0.75rem;
-		border-top: 1px solid var(--border);
-		padding-top: 0.8rem;
-		margin-top: 0.2rem;
+		justify-content: flex-end;
+		gap: 14px;
+		padding: 14px;
+		border-top: var(--line);
 	}
-	@media (max-width: 560px) {
-		.domain-row {
-			grid-template-columns: minmax(0, 1fr);
+	@media (max-width: 640px) {
+		.domain {
+			grid-template-columns: minmax(0, 1fr) auto;
+		}
+		.note {
+			grid-column: 1 / -1;
+		}
+		.note:disabled {
+			display: none;
 		}
 	}
 </style>

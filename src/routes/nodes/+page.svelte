@@ -23,6 +23,8 @@
 		type FilterSelect
 	} from '$lib/utils/tableFilter';
 	import { onMount } from 'svelte';
+	import GroupBar from '$lib/components/GroupBar.svelte';
+	import { Button, Desk, Dialog, RowCursor, Window, ask, toast, useKeys } from '$lib/wb';
 
 	// /nodes?archived=1 (the dashboard's Archived Knowledge Nodes card) opens on
 	// the archived nodes.
@@ -134,14 +136,16 @@
 		bulk('Archived', selectedShown.filter((n) => !n.IsArchived), (id) => knowledgeNodesApi.archive(id));
 	const unarchiveSelected = () =>
 		bulk('Unarchived', selectedShown.filter((n) => n.IsArchived), (id) => knowledgeNodesApi.unarchive(id));
-	function deleteSelected() {
+	async function deleteSelected() {
 		const n = selectedShown.length;
-		if (
-			!confirm(
-				`Permanently delete ${n} ${n === 1 ? 'knowledge node' : 'knowledge nodes'} and all their log entries and actions? This cannot be undone.`
-			)
-		)
-			return;
+		const yes = await ask({
+			title: `Delete ${n} ${n === 1 ? 'node' : 'nodes'}?`,
+			body: `Permanently delete ${n} ${n === 1 ? 'knowledge node' : 'knowledge nodes'} and all their log entries and actions? This cannot be undone.`,
+			confirm: 'Delete',
+			cancel: 'Keep them',
+			danger: true
+		});
+		if (!yes) return;
 		bulk('Deleted', selectedShown, (id) => knowledgeNodesApi.delete(id));
 	}
 
@@ -196,6 +200,7 @@
 				ConfidenceLevel: nodeConfidence,
 				Status: nodeStatus
 			});
+			toast.show(`Created ${nodeTitle}`);
 			nodeDomainId = '';
 			nodeTitle = '';
 			nodeDescription = '';
@@ -222,60 +227,116 @@
 	);
 
 	let collapsed = $state<Record<number, boolean>>({});
-	function toggleGroup(domainId: number) {
-		collapsed[domainId] = !collapsed[domainId];
-	}
+
+	const cursor = new RowCursor();
+	let filterBar: FilterBar | undefined = $state();
+	const filtering = $derived(search.trim() !== '' || Object.values(filters).some((v) => v !== ANY));
+	useKeys(() => [
+		{ key: 'F2', label: 'New node', run: () => (showCreate = true) },
+		...cursor.keys('Open node', { checkable: true }),
+		{ key: 'Esc', label: 'Clear filters', run: () => filterBar?.clear(), disabled: !filtering }
+	]);
 </script>
 
-<div class="container">
-	<div class="row-between">
-		<h1>Knowledge Nodes</h1>
-		<button class="primary" onclick={() => (showCreate = !showCreate)}>
-			{showCreate ? 'Cancel' : 'New node'}
-		</button>
-	</div>
+<Desk>
+	<div class="desk-col" style="--basis:960px">
+		<Window title={filters.status === ARCHIVED ? 'Knowledge Nodes · Archived' : 'Knowledge Nodes'}>
+			{#snippet status()}{loading
+					? 'Loading…'
+					: `${visibleNodes.length} ${visibleNodes.length === 1 ? 'node' : 'nodes'} in ${groups.length} ${groups.length === 1 ? 'domain' : 'domains'}`}{#if bulkNotice}
+					· {bulkNotice}{/if}{/snippet}
+			{#snippet statusEnd()}Tracking = focus time · Ticks{/snippet}
+			<div class="win-head">
+				<h1>Knowledge Nodes</h1>
+				<span class="end"><Button variant="default" onclick={() => (showCreate = true)}>New node</Button></span>
+			</div>
 
-	{#if error}
-		<div class="error-banner">{error}</div>
-	{/if}
+			{#if error}<p class="problem inset">{error}</p>{/if}
 
-	{#if showCreate}
-		<form class="card" onsubmit={createNode}>
-			<div class="field">
-				<label for="node-domain">Domain</label>
-				<select id="node-domain" bind:value={nodeDomainId} required>
-					<option value="" disabled>Select a domain…</option>
-					{#each activeDomains as domain (domain.DomainId)}
-						<option value={domain.DomainId}>{domain.DomainName}</option>
+			{#if loading}
+				<p class="empty">Loading…</p>
+			{:else if nodes.length === 0}
+				<p class="empty">No knowledge nodes yet.</p>
+			{:else}
+				<FilterBar
+					bind:this={filterBar}
+					bind:search
+					bind:values={filters}
+					selects={filterSelects}
+					placeholder="Search title or description…"
+					searchLabel="Search knowledge nodes"
+					shown={visibleNodes.length}
+					total={nodePool.length}
+					itemLabel="nodes"
+				/>
+				<BulkBar
+					count={selectedShown.length}
+					shown={visibleNodes.length}
+					itemLabel="knowledge nodes"
+					busy={bulkBusy}
+					onselectall={() => visibleNodes.forEach((n) => selected.add(n.Id))}
+					onclear={() => selected.clear()}
+				>
+					<select aria-label="Set status" bind:value={bulkStatus} onchange={setStatusSelected} disabled={bulkBusy}>
+						<option value="">Set status…</option>
+						<option>Exploring</option>
+						<option>Learning</option>
+						<option>Mastered</option>
+					</select>
+					{#if selectedShown.some((n) => !n.IsArchived)}
+						<button type="button" onclick={archiveSelected} disabled={bulkBusy}>Archive</button>
+					{/if}
+					{#if selectedShown.some((n) => n.IsArchived)}
+						<button type="button" onclick={unarchiveSelected} disabled={bulkBusy}>Unarchive</button>
+					{/if}
+					<button type="button" class="danger" onclick={deleteSelected} disabled={bulkBusy}>Delete</button>
+				</BulkBar>
+				<div class="groups" {@attach cursor.attach}>
+					{#each groups as group (group.domain.DomainId)}
+						<section>
+							<GroupBar
+								title={group.domain.DomainName}
+								href="/domains/{group.domain.DomainId}"
+								count={group.nodes.length}
+								bind:collapsed={collapsed[group.domain.DomainId]}
+							/>
+							{#if !collapsed[group.domain.DomainId]}
+								<KnowledgeNodeTable nodes={group.nodes} {logCounts} {actionCounts} {learnCounts} {tickTotals} {selected} />
+							{/if}
+						</section>
+					{:else}
+						<p class="empty">No knowledge nodes match these filters.</p>
 					{/each}
-				</select>
-			</div>
-			<div class="field">
-				<label for="node-title">Title</label>
-				<input id="node-title" type="text" bind:value={nodeTitle} required />
-			</div>
-			<div class="field">
+				</div>
+			{/if}
+		</Window>
+	</div>
+</Desk>
+
+<Dialog open={showCreate} title="New knowledge node" onclose={() => (showCreate = false)} width="560px">
+	<form id="new-node" class="form-stack" onsubmit={createNode}>
+		<div>
+			<label for="node-domain">Domain</label>
+			<select id="node-domain" bind:value={nodeDomainId} required>
+				<option value="" disabled>Select a domain…</option>
+				{#each activeDomains as domain (domain.DomainId)}
+					<option value={domain.DomainId}>{domain.DomainName}</option>
+				{/each}
+			</select>
+		</div>
+		<div>
+			<label for="node-title">Title</label>
+			<input id="node-title" type="text" bind:value={nodeTitle} required />
+		</div>
+		<div class="pair">
+			<div>
 				<label for="node-type">Type</label>
 				<select id="node-type" bind:value={nodeType}>
 					<option>Concept</option>
 					<option>Project</option>
 				</select>
 			</div>
-			<div class="field">
-				<label for="node-description">Description</label>
-				<textarea id="node-description" rows="2" bind:value={nodeDescription}></textarea>
-			</div>
-			<div class="field">
-				<label for="node-confidence">Confidence (1-5)</label>
-				<input
-					id="node-confidence"
-					type="number"
-					min="1"
-					max="5"
-					bind:value={nodeConfidence}
-				/>
-			</div>
-			<div class="field">
+			<div>
 				<label for="node-status">Status</label>
 				<select id="node-status" bind:value={nodeStatus}>
 					<option>Exploring</option>
@@ -283,124 +344,34 @@
 					<option>Mastered</option>
 				</select>
 			</div>
-			<button type="submit" class="primary" disabled={creatingNode}>
-				{creatingNode ? 'Creating…' : 'Create node'}
-			</button>
-		</form>
-	{/if}
-
-	{#if loading}
-		<p class="muted">Loading…</p>
-	{:else if nodes.length === 0}
-		<div class="empty-state">No knowledge nodes yet.</div>
-	{:else}
-		<FilterBar
-			bind:search
-			bind:values={filters}
-			selects={filterSelects}
-			placeholder="Search title or description…"
-			searchLabel="Search knowledge nodes"
-			shown={visibleNodes.length}
-			total={nodePool.length}
-			itemLabel="nodes"
-		/>
-		{#if bulkNotice}
-			<p class="muted bulk-notice">{bulkNotice}</p>
-		{/if}
-		<BulkBar
-			count={selectedShown.length}
-			shown={visibleNodes.length}
-			itemLabel="knowledge nodes"
-			busy={bulkBusy}
-			onselectall={() => visibleNodes.forEach((n) => selected.add(n.Id))}
-			onclear={() => selected.clear()}
+		</div>
+		<div>
+			<label for="node-description">Description</label>
+			<textarea id="node-description" rows="3" bind:value={nodeDescription}></textarea>
+		</div>
+		<div>
+			<label for="node-confidence">Confidence · {nodeConfidence}/5</label>
+			<input id="node-confidence" type="range" min="1" max="5" step="1" bind:value={nodeConfidence} />
+		</div>
+	</form>
+	{#snippet actions()}
+		<Button onclick={() => (showCreate = false)}>Cancel</Button>
+		<Button
+			type="submit"
+			form="new-node"
+			variant="default"
+			disabled={creatingNode || !nodeTitle.trim() || nodeDomainId === ''}
 		>
-			<select aria-label="Set status" bind:value={bulkStatus} onchange={setStatusSelected} disabled={bulkBusy}>
-				<option value="">Set status…</option>
-				<option>Exploring</option>
-				<option>Learning</option>
-				<option>Mastered</option>
-			</select>
-			{#if selectedShown.some((n) => !n.IsArchived)}
-				<button type="button" onclick={archiveSelected} disabled={bulkBusy}>Archive</button>
-			{/if}
-			{#if selectedShown.some((n) => n.IsArchived)}
-				<button type="button" onclick={unarchiveSelected} disabled={bulkBusy}>Unarchive</button>
-			{/if}
-			<button type="button" class="danger" onclick={deleteSelected} disabled={bulkBusy}>Delete</button>
-		</BulkBar>
-		{#if groups.length === 0}
-			<div class="empty-state">No knowledge nodes match these filters.</div>
-		{:else}
-			{#each groups as group (group.domain.DomainId)}
-				<section class="group">
-					<div class="group-header-row">
-						<button
-							type="button"
-							class="chevron-btn"
-							onclick={() => toggleGroup(group.domain.DomainId)}
-							aria-expanded={!collapsed[group.domain.DomainId]}
-							aria-label={collapsed[group.domain.DomainId] ? 'Expand section' : 'Collapse section'}
-						>
-							<span class="chevron" class:collapsed={collapsed[group.domain.DomainId]}>▾</span>
-						</button>
-						<h2 class="group-header">
-							<a href="/domains/{group.domain.DomainId}">{group.domain.DomainName}</a>
-						</h2>
-						<span class="group-count muted">{group.nodes.length}</span>
-					</div>
-					{#if !collapsed[group.domain.DomainId]}
-						<KnowledgeNodeTable nodes={group.nodes} {logCounts} {actionCounts} {learnCounts} {tickTotals} {selected} />
-					{/if}
-				</section>
-			{/each}
-		{/if}
-	{/if}
-</div>
+			{creatingNode ? 'Creating…' : 'Create node'}
+		</Button>
+	{/snippet}
+</Dialog>
 
 <style>
-	.group {
-		margin-bottom: 2rem;
+	.inset {
+		margin: 0 14px 12px;
 	}
-	.bulk-notice {
-		margin: 0 0 0.5rem;
-		font-size: 0.85rem;
-	}
-	.group-header-row {
-		display: flex;
-		align-items: center;
-		gap: 0.5rem;
-		margin-bottom: 0.75rem;
-		padding-bottom: 0.4rem;
-		border-bottom: 1px solid var(--border);
-	}
-	.group-header {
-		margin: 0;
-	}
-	.group-header a {
-		color: var(--text);
-	}
-	.group-count {
-		margin-left: auto;
-		font-size: 0.85rem;
-	}
-	.chevron-btn {
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-		background: none;
-		border: none;
-		padding: 0.2rem;
-		margin: -0.2rem;
-		cursor: pointer;
-		line-height: 1;
-	}
-	.chevron {
-		display: inline-block;
-		color: var(--text-muted);
-		transition: transform 0.15s ease;
-	}
-	.chevron.collapsed {
-		transform: rotate(-90deg);
+	.groups {
+		border-top: var(--line);
 	}
 </style>

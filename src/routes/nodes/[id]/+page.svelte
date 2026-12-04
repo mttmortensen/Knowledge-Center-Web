@@ -32,6 +32,8 @@
 	} from '$lib/types/api';
 	import { auth } from '$lib/stores/auth.svelte';
 	import { DemoForbiddenError } from '$lib/api/client';
+	import ConfidenceInput from '$lib/components/ConfidenceInput.svelte';
+	import { Button, Desk, Dialog, Pill, RowCursor, Window, ask, useKeys } from '$lib/wb';
 
 	const nodeId = $derived(Number(page.params.id));
 
@@ -110,6 +112,14 @@
 	});
 
 	function startEditing() {
+		if (node) {
+			editTitle = node.Title;
+			editType = node.NodeType;
+			editDescription = node.Description;
+			editConfidence = node.ConfidenceLevel;
+			editStatus = node.Status;
+			editDomainId = node.DomainId;
+		}
 		editing = true;
 		domainsApi
 			.getAll()
@@ -132,12 +142,12 @@
 				label: 'Log titles',
 				value: `${logs.filter((l) => l.Title).length} of ${logs.length}`
 			},
-			{ label: 'Created', value: new Date(node.CreatedAt).toLocaleString() },
+			{ label: 'Created', value: new Date(node.CreatedAt).toLocaleDateString() },
 			{
 				label: 'Comic titles',
 				value: `${logs.filter((l) => !l.Title).length} of ${logs.length}`
 			},
-			{ label: 'Last updated', value: new Date(node.LastUpdated).toLocaleString() },
+			{ label: 'Last updated', value: new Date(node.LastUpdated).toLocaleDateString() },
 			{ label: 'Learn', value: learnSummary(learnSessions) },
 			{
 				label: 'Ticks',
@@ -198,9 +208,16 @@
 		bulkActions('Completed', selectedActionRows.filter((a) => a.Status === 'Open'), (id) => actionsApi.complete(id));
 	const reopenSelectedActions = () =>
 		bulkActions('Reopened', selectedActionRows.filter((a) => a.Status === 'Completed'), (id) => actionsApi.reopen(id));
-	function deleteSelectedActions() {
+	async function deleteSelectedActions() {
 		const n = selectedActionRows.length;
-		if (!confirm(`Permanently delete ${n} ${n === 1 ? 'action' : 'actions'}? This cannot be undone.`)) return;
+		const yes = await ask({
+			title: `Delete ${n} ${n === 1 ? 'action' : 'actions'}?`,
+			body: `Permanently delete ${n} ${n === 1 ? 'action' : 'actions'}? This cannot be undone.`,
+			confirm: 'Delete',
+			cancel: 'Keep them',
+			danger: true
+		});
+		if (!yes) return;
 		bulkActions('Deleted', selectedActionRows, (id) => actionsApi.delete(id));
 	}
 
@@ -305,7 +322,14 @@
 	let archiving = $state(false);
 
 	async function setArchived(archived: boolean) {
-		if (!confirm(archived ? 'Archive this knowledge node?' : 'Unarchive this knowledge node?')) return;
+		const yes = await ask({
+			title: archived ? 'Archive this knowledge node?' : 'Unarchive this knowledge node?',
+			body: archived
+				? 'It leaves the lists and the season’s counts until you unarchive it. Its logs and actions stay.'
+				: 'It comes back to the lists with its logs and actions.',
+			confirm: archived ? 'Archive' : 'Unarchive'
+		});
+		if (!yes) return;
 		archiving = true;
 		error = '';
 		try {
@@ -326,12 +350,14 @@
 	let promoteDialog = $state<PromoteNodeDialog>();
 
 	async function deleteNode() {
-		if (
-			!confirm(
-				`Permanently delete "${node?.Title}" and all its log entries and actions? This cannot be undone.`
-			)
-		)
-			return;
+		const yes = await ask({
+			title: 'Delete this knowledge node?',
+			body: `Permanently delete “${node?.Title}” and all its log entries and actions? This cannot be undone.`,
+			confirm: 'Delete',
+			cancel: 'Keep it',
+			danger: true
+		});
+		if (!yes) return;
 		try {
 			await knowledgeNodesApi.delete(nodeId);
 			goto('/nodes?archived=1');
@@ -345,301 +371,218 @@
 		}
 	}
 
+
+	const logCursor = new RowCursor();
+	const canTrack = $derived(!!node && !auth.isDemo && !node.IsArchived);
+	useKeys(() => [
+		{ key: 'F2', label: 'New entry', run: () => goto(`/nodes/${nodeId}/logs/new`) },
+		{
+			key: 'F3',
+			label: 'Start timer',
+			run: () => {
+				showTimer = true;
+				trackingExpanded = true;
+			},
+			disabled: !canTrack || timer.open || showTimer
+		},
+		{ key: 'F4', label: 'New action', run: () => goto(`/nodes/${nodeId}/actions/new`) },
+		{ key: 'Esc', label: 'Back', run: () => history.back() }
+	]);
 </script>
 
-<div class="container wide">
-	<div class="breadcrumb">
-		<a href="/domains">Domains</a> /
-		<a href="/domains/{node?.DomainId}">{domain?.DomainName ?? 'Domain'}</a> / {node?.Title ?? '…'}
-	</div>
-
-	{#if error}
-		<div class="error-banner">{error}</div>
-	{/if}
-
+<Desk>
 	{#if loading}
-		<p class="muted">Loading…</p>
-	{:else if node}
-		<div class="card">
-			{#if editing}
-				<form onsubmit={saveEdit}>
-					<div class="field">
-						<label for="edit-title">Title</label>
-						<input id="edit-title" type="text" bind:value={editTitle} required />
+		<div class="desk-col" style="--basis:640px">
+			<Window title="Knowledge Node"><p class="empty">Loading…</p></Window>
+		</div>
+	{:else if !node}
+		<div class="desk-col" style="--basis:640px">
+			<Window title="Knowledge Node"><p class="problem inset">{error || 'Knowledge node not found.'}</p></Window>
+		</div>
+	{:else}
+		<div class="desk-col" style="--basis:640px; --grow:1.3">
+			<Window title="Domains / {domain?.DomainName ?? 'Domain'} / {node.Title}">
+				{#snippet status()}<a href="/domains/{node?.DomainId}">◂ {domain?.DomainName ?? 'Domain'}</a>{/snippet}
+				<div class="win-section">
+					<div class="title-row">
+						<h1>{node.Title}</h1>
+						<span class="pills">
+							{#if node.IsArchived}<Pill status="archived">Archived</Pill>{/if}
+							<Pill status={node.Status}>{node.Status}</Pill>
+						</span>
 					</div>
-					<div class="field">
-						<label for="edit-domain">Domain</label>
-						<select id="edit-domain" bind:value={editDomainId}>
-							{#each domainOptions as d (d.DomainId)}
-								<option value={d.DomainId}>
-									{d.DomainName}{d.IsArchived ? ' (archived)' : ''}
-								</option>
-							{/each}
-						</select>
-					</div>
-					<div class="field">
-						<label for="edit-type">Type</label>
-						<select id="edit-type" bind:value={editType}>
-							<option>Concept</option>
-							<option>Project</option>
-						</select>
-					</div>
-					<div class="field">
-						<label for="edit-description">Description</label>
-						<textarea id="edit-description" rows="3" bind:value={editDescription}></textarea>
-					</div>
-					<div class="field">
-						<label for="edit-confidence">Confidence (1-5)</label>
-						<input id="edit-confidence" type="number" min="1" max="5" bind:value={editConfidence} />
-					</div>
-					<div class="field">
-						<label for="edit-status">Status</label>
-						<select id="edit-status" bind:value={editStatus}>
-							<option>Exploring</option>
-							<option>Learning</option>
-							<option>Mastered</option>
-						</select>
-					</div>
-					<div class="row">
-						<button type="submit" class="primary" disabled={saving}>
-							{saving ? 'Saving…' : 'Save'}
-						</button>
-						<button
-							type="button"
-							onclick={() => {
-								editing = false;
-								editDomainId = node!.DomainId;
-							}}>Cancel</button
-						>
-					</div>
-				</form>
-			{:else}
-				<div class="row-between">
-					<h1>{node.Title}</h1>
-					<div class="row">
+					{#if node.IsArchived && node.ArchivedAt}
+						<p class="hint">Archived {new Date(node.ArchivedAt).toLocaleString()}</p>
+					{/if}
+					{#if error}<p class="problem">{error}</p>{/if}
+
+					<h2 class="section-cap">Details</h2>
+					<MetaPanel rows={metaRows} columns={2} />
+
+					<h2 class="section-cap">Description</h2>
+					<p class="description">{node.Description || 'No description yet.'}</p>
+
+					<div class="buttons">
+						<Button onclick={startEditing} disabled={auth.isDemo}>Edit</Button>
 						{#if node.IsArchived}
-							<span class="tag-pill archived">Archived</span>
+							<Button onclick={() => setArchived(false)} disabled={auth.isDemo || archiving}>Unarchive</Button>
+							<Button variant="danger" onclick={deleteNode} disabled={auth.isDemo}>Delete</Button>
+						{:else}
+							<Button onclick={() => setArchived(true)} disabled={auth.isDemo || archiving}>Archive</Button>
+							<Button onclick={() => promoteDialog?.open()} disabled={auth.isDemo}>Promote to Domain</Button>
 						{/if}
-						<span class="tag-pill">{node.Status}</span>
 					</div>
-				</div>
-				{#if node.IsArchived && node.ArchivedAt}
-					<p class="muted">Archived {new Date(node.ArchivedAt).toLocaleString()}</p>
-				{/if}
-
-				<h2 class="section-heading">Details</h2>
-				<MetaPanel rows={metaRows} columns={2} />
-
-				<h2 class="section-heading">Description</h2>
-				<p class="node-description">{node.Description || 'No description yet.'}</p>
-
-				<div class="row">
-					<button onclick={startEditing} disabled={auth.isDemo}>Edit</button>
-					{#if node.IsArchived}
-						<button onclick={() => setArchived(false)} disabled={auth.isDemo || archiving}>
-							Unarchive
-						</button>
-						<button class="danger" onclick={deleteNode} disabled={auth.isDemo}>Delete</button>
-					{:else}
-						<button onclick={() => setArchived(true)} disabled={auth.isDemo || archiving}>
-							Archive
-						</button>
-						<button onclick={() => promoteDialog?.open()} disabled={auth.isDemo}>
-							Promote to Domain
-						</button>
+					{#if auth.isDemo}
+						<p class="hint">Editing, archiving, promoting and deleting are disabled in demo mode.</p>
 					{/if}
 				</div>
-				{#if auth.isDemo}
-					<p class="muted">Editing, archiving, promoting and deleting are disabled in demo mode.</p>
+			</Window>
+
+			<Window title="Log Entries" onzoom={() => (logsExpanded = !logsExpanded)}>
+				{#snippet status()}{logs.length} {logs.length === 1 ? 'entry' : 'entries'}{/snippet}
+				<div class="toolbar">
+					<Button variant="default" href="/nodes/{nodeId}/logs/new">New entry</Button>
+				</div>
+				{#if logsExpanded}
+					{#if logs.length === 0}
+						<p class="empty">No log entries yet.</p>
+					{:else}
+						<div {@attach logCursor.attach}>
+							<LogTable logs={pagedLogs} bind:sort={logSort} />
+						</div>
+						<Pagination bind:page={logsPage} totalPages={logsTotalPages} totalItems={logs.length} itemLabel="entries" />
+					{/if}
 				{/if}
-			{/if}
+			</Window>
+
+			<Window title="Actions" onzoom={() => (actionsExpanded = !actionsExpanded)}>
+				{#snippet status()}{actions.filter((a) => a.Status === 'Open').length} open · {actions.filter(
+						(a) => a.Status !== 'Open'
+					).length} closed{#if bulkNotice}
+						· {bulkNotice}{/if}{/snippet}
+				<div class="toolbar">
+					<Button variant="default" href="/nodes/{nodeId}/actions/new">New action</Button>
+				</div>
+				{#if actionsExpanded}
+					{#if actions.length === 0}
+						<p class="empty">No actions yet.</p>
+					{:else}
+						<BulkBar
+							count={selectedActionRows.length}
+							shown={actions.length}
+							itemLabel="actions"
+							busy={bulkBusy}
+							onselectall={() => actions.forEach((a) => selectedActions.add(a.Id))}
+							onclear={() => selectedActions.clear()}
+						>
+							<button
+								type="button"
+								onclick={completeSelectedActions}
+								disabled={bulkBusy || !selectedActionRows.some((a) => a.Status === 'Open')}>Mark complete</button
+							>
+							<button
+								type="button"
+								onclick={reopenSelectedActions}
+								disabled={bulkBusy || !selectedActionRows.some((a) => a.Status === 'Completed')}>Reopen</button
+							>
+							<button type="button" class="danger" onclick={deleteSelectedActions} disabled={bulkBusy}>Delete</button>
+						</BulkBar>
+						<ActionTable actions={pagedActions} bind:sort={actionSort} selected={selectedActions} />
+						<Pagination
+							bind:page={actionsPage}
+							totalPages={actionsTotalPages}
+							totalItems={actions.length}
+							itemLabel="actions"
+						/>
+					{/if}
+				{/if}
+			</Window>
 		</div>
 
-		<section class="table-section">
-			<div class="row-between">
-				<button
-					type="button"
-					class="section-toggle"
-					onclick={() => (logsExpanded = !logsExpanded)}
-					aria-expanded={logsExpanded}
-				>
-					<span class="chevron" class:collapsed={!logsExpanded}>▾</span>
-					<h2>Log Entries</h2>
-				</button>
-				<a href="/nodes/{nodeId}/logs/new"><button class="primary">New entry</button></a>
-			</div>
-
-			{#if logsExpanded}
-				{#if logs.length === 0}
-					<div class="empty-state">No log entries yet.</div>
-				{:else}
-					<LogTable logs={pagedLogs} bind:sort={logSort} />
-					<Pagination
-						bind:page={logsPage}
-						totalPages={logsTotalPages}
-						totalItems={logs.length}
-						itemLabel="entries"
-					/>
-				{/if}
-			{/if}
-		</section>
-
-		<section class="table-section">
-			<div class="row-between">
-				<button
-					type="button"
-					class="section-toggle"
-					onclick={() => (actionsExpanded = !actionsExpanded)}
-					aria-expanded={actionsExpanded}
-				>
-					<span class="chevron" class:collapsed={!actionsExpanded}>▾</span>
-					<h2>Actions</h2>
-				</button>
-				<a href="/nodes/{nodeId}/actions/new"><button class="primary">New action</button></a>
-			</div>
-
-			{#if actionsExpanded}
-				{#if actions.length === 0}
-					<div class="empty-state">No actions yet.</div>
-				{:else}
-					{#if bulkNotice}
-						<p class="muted bulk-notice">{bulkNotice}</p>
+		<div class="desk-col" style="--basis:420px">
+			<Window title="Learn" onzoom={() => (learnExpanded = !learnExpanded)}>
+				{#snippet status()}{learnSessions.length} {learnSessions.length === 1 ? 'session' : 'sessions'}{/snippet}
+				<div class="toolbar">
+					<Button href="/learn?new=1&node={nodeId}">New session</Button>
+				</div>
+				{#if learnExpanded}
+					{#if learnSessions.length === 0}
+						<p class="empty">No Learn sessions yet.</p>
+					{:else}
+						<div class="sessions">
+							{#each learnSessions as session (session.SessionId)}
+								<a class="session" href="/learn/{session.SessionId}">
+									<span class="session-title">
+										<b>{session.Title}</b>
+										{#if session.OpenQuestionCount}
+											<Pill variant="question">{session.OpenQuestionCount} open</Pill>
+										{/if}
+									</span>
+									<span class="session-sub">
+										{session.Topic || 'No topic'} · {session.EntryCount}
+										{session.EntryCount === 1 ? 'entry' : 'entries'} · updated {new Date(
+											session.UpdatedAt
+										).toLocaleDateString()}
+									</span>
+								</a>
+							{/each}
+						</div>
 					{/if}
-					<BulkBar
-						count={selectedActionRows.length}
-						shown={actions.length}
-						itemLabel="actions"
-						busy={bulkBusy}
-						onselectall={() => actions.forEach((a) => selectedActions.add(a.Id))}
-						onclear={() => selectedActions.clear()}
-					>
-						<button type="button" class="primary" onclick={completeSelectedActions}
-							disabled={bulkBusy || !selectedActionRows.some((a) => a.Status === 'Open')}>Mark complete</button>
-						<button type="button" onclick={reopenSelectedActions}
-							disabled={bulkBusy || !selectedActionRows.some((a) => a.Status === 'Completed')}>Reopen</button>
-						<button type="button" class="danger" onclick={deleteSelectedActions} disabled={bulkBusy}>Delete</button>
-					</BulkBar>
-					<ActionTable actions={pagedActions} bind:sort={actionSort} selected={selectedActions} />
-					<Pagination
-						bind:page={actionsPage}
-						totalPages={actionsTotalPages}
-						totalItems={actions.length}
-						itemLabel="actions"
-					/>
 				{/if}
-			{/if}
-		</section>
+			</Window>
 
-		<section class="table-section">
-			<div class="row-between">
-				<button
-					type="button"
-					class="section-toggle"
-					onclick={() => (learnExpanded = !learnExpanded)}
-					aria-expanded={learnExpanded}
-				>
-					<span class="chevron" class:collapsed={!learnExpanded}>▾</span>
-					<h2>Learn</h2>
-				</button>
-				<a href="/learn?new=1&node={nodeId}"><button class="primary">New session</button></a>
-			</div>
-
-			{#if learnExpanded}
-				{#if learnSessions.length === 0}
-					<div class="empty-state">No Learn sessions yet.</div>
-				{:else}
-					{#each learnSessions as session (session.SessionId)}
-						<a class="card card-link learn-session" href="/learn/{session.SessionId}">
-							<div class="row-between">
-								<strong>{session.Title}</strong>
-								{#if session.OpenQuestionCount}
-									<span class="tag-pill warn">{session.OpenQuestionCount} open</span>
-								{/if}
-							</div>
-							<div class="muted">
-								{session.Topic || 'No topic'}
-								· {session.EntryCount} {session.EntryCount === 1 ? 'entry' : 'entries'}
-								· updated {new Date(session.UpdatedAt).toLocaleDateString()}
-							</div>
-						</a>
-					{/each}
-				{/if}
-			{/if}
-		</section>
-
-		<section class="table-section">
-			<div class="row-between">
-				<button
-					type="button"
-					class="section-toggle"
-					onclick={() => (trackingExpanded = !trackingExpanded)}
-					aria-expanded={trackingExpanded}
-				>
-					<span class="chevron" class:collapsed={!trackingExpanded}>▾</span>
-					<h2>Tracking</h2>
-				</button>
-				<div class="row">
+			<Window title="Tracking" onzoom={() => (trackingExpanded = !trackingExpanded)}>
+				{#snippet status()}{timers.length} {timers.length === 1 ? 'timer' : 'timers'} · {formatMinutes(trackedSeconds)}{/snippet}
+				<div class="toolbar">
 					{#if ticksToday > 0}
-						<span class="ticked-today">✓ {ticksToday} today</span>
-						<button
-							class="link"
-							onclick={() => tick(true)}
-							disabled={tickBusy || auth.isDemo || node.IsArchived}
-							title="Take back today's latest Tick">Undo</button
+						<span class="today">✓ {ticksToday} today</span>
+						<Button small onclick={() => tick(true)} disabled={tickBusy || !canTrack} title="Take back today's latest Tick"
+							>Undo</Button
 						>
 					{/if}
-					<button
-						onclick={() => tick()}
-						disabled={tickBusy || auth.isDemo || node.IsArchived}
-						title="Add a Tick on this node for today"
+					<Button small onclick={() => tick()} disabled={tickBusy || !canTrack} title="Add a Tick on this node for today"
+						>+ Tick</Button
 					>
-						+ Tick
-					</button>
 					{#if !showTimer && !timerRunningHere}
-						<button
-							class="primary"
+						<Button
+							small
+							variant="default"
 							onclick={() => {
 								showTimer = true;
 								trackingExpanded = true;
-							}}>Start a timer</button
+							}}>Start a timer</Button
 						>
 					{/if}
 				</div>
-			</div>
-
-			{#if trackingExpanded}
-				{#if showTimer || timerRunningHere}
-					<div class="card timer-card">
-						<TrackingTimer node={{ Id: node.Id, Title: node.Title }} />
-						{#if !timer.open}
-							<button class="link" onclick={() => (showTimer = false)}>Close</button>
+				{#if trackingExpanded}
+					<div class="win-section">
+						{#if showTimer || timerRunningHere}
+							<TrackingTimer node={{ Id: node.Id, Title: node.Title }} />
+							{#if !timer.open}
+								<Button small onclick={() => (showTimer = false)}>Close timer</Button>
+							{/if}
 						{/if}
+						{#if tickError}<p class="problem">{tickError}</p>{/if}
+						<TickDotChart
+							checkIns={tickOffs}
+							showNames={false}
+							ranges={[
+								{ label: '7 days', days: 7 },
+								{ label: '30 days', days: 30 },
+								{ label: '90 days', days: 90 },
+								{ label: 'Year', days: 365 },
+								{ label: 'All', days: null }
+							]}
+						/>
 					</div>
+					{#if timers.length === 0}
+						<p class="empty rule">No timers yet.</p>
+					{:else}
+						<div class="rule"><TimerHistory sessions={timers} pageSize={PAGE_SIZE} /></div>
+					{/if}
 				{/if}
-				{#if tickError}
-					<div class="error-banner">{tickError}</div>
-				{/if}
-				<div class="card ticks-card">
-					<h3>Ticks</h3>
-					<TickDotChart
-						checkIns={tickOffs}
-						showNames={false}
-						ranges={[
-							{ label: '7 days', days: 7 },
-							{ label: '30 days', days: 30 },
-							{ label: '90 days', days: 90 },
-							{ label: 'Year', days: 365 },
-							{ label: 'All', days: null }
-						]}
-					/>
-				</div>
-				{#if timers.length === 0}
-					<div class="empty-state">No timers yet.</div>
-				{:else}
-					<TimerHistory sessions={timers} pageSize={PAGE_SIZE} />
-				{/if}
-			{/if}
-		</section>
+			</Window>
+		</div>
 
 		<PromoteNodeDialog
 			bind:this={promoteDialog}
@@ -649,88 +592,144 @@
 			actionCount={actions.length}
 		/>
 	{/if}
-</div>
+</Desk>
+
+<!-- Edit: the Get Info board's form. -->
+<Dialog open={editing} title="{node?.Title ?? 'Node'} · Info" onclose={() => (editing = false)} width="640px">
+	<form id="edit-node" class="info" onsubmit={saveEdit}>
+		<label for="edit-title">Name</label>
+		<input id="edit-title" type="text" bind:value={editTitle} required />
+
+		<label for="edit-domain">Domain</label>
+		<select id="edit-domain" bind:value={editDomainId}>
+			{#each domainOptions as d (d.DomainId)}
+				<option value={d.DomainId}>{d.DomainName}{d.IsArchived ? ' (archived)' : ''}</option>
+			{/each}
+		</select>
+
+		<label for="edit-type">Type</label>
+		<select id="edit-type" bind:value={editType}>
+			<option>Concept</option>
+			<option>Project</option>
+		</select>
+
+		<label for="edit-status">Status</label>
+		<select id="edit-status" bind:value={editStatus}>
+			<option>Exploring</option>
+			<option>Learning</option>
+			<option>Mastered</option>
+		</select>
+
+		<label for="edit-confidence">Confidence</label>
+		<ConfidenceInput id="edit-confidence" bind:value={editConfidence} />
+
+		<label for="edit-description">Description</label>
+		<textarea id="edit-description" rows="4" bind:value={editDescription}></textarea>
+	</form>
+	{#snippet actions()}
+		<Button onclick={() => (editing = false)}>Cancel</Button>
+		<Button type="submit" form="edit-node" variant="default" disabled={saving}>{saving ? 'Saving…' : 'Save'}</Button>
+	{/snippet}
+</Dialog>
 
 <style>
-	.bulk-notice {
-		margin: 0 0 0.5rem;
-		font-size: 0.85rem;
+	.inset {
+		margin: 14px;
 	}
-	.node-description {
-		white-space: pre-wrap;
-		margin: 0 0 1.25rem;
-	}
-	.container.wide {
-		max-width: 1200px;
-	}
-	.table-section {
-		width: 100%;
-	}
-	.table-section + .table-section {
-		margin-top: 2rem;
-	}
-	.section-toggle {
+	.title-row {
 		display: flex;
+		flex-wrap: wrap;
 		align-items: center;
-		gap: 0.5rem;
-		background: none;
-		border: none;
-		padding: 0;
-		cursor: pointer;
+		gap: 10px;
 	}
-	.section-toggle h2 {
+	.title-row h1 {
+		margin: 0;
+		font-size: 30px;
+	}
+	.pills {
+		margin-left: auto;
+		display: flex;
+		gap: 8px;
+	}
+	.description {
+		margin: 0;
+		font-family: var(--font-read);
+		font-size: 14px;
+		white-space: pre-wrap;
+	}
+	.buttons {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 12px;
+	}
+	.toolbar {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: flex-end;
+		gap: 10px;
+		padding: 10px 14px;
+		border-bottom: var(--line);
+	}
+	.today {
+		font-family: var(--font-ui);
+		margin-right: auto;
+	}
+	.rule {
+		border-top: var(--line);
+	}
+	.sessions {
+		padding: 14px;
+		display: flex;
+		flex-direction: column;
+		gap: 14px;
+	}
+	.session {
+		display: flex;
+		flex-direction: column;
+		gap: 4px;
+		padding: 12px 14px;
+		border: var(--line);
+		border-radius: var(--radius-win);
+		box-shadow: var(--shadow-menu);
+		color: var(--ink);
+		text-decoration: none;
+	}
+	.session:hover {
+		background: var(--head);
+		color: var(--ink);
+	}
+	.session-title {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 10px;
+		font-family: var(--font-ui);
+		font-size: 20px;
+	}
+	.session-sub {
+		font-family: var(--font-ui);
+		font-size: var(--text-label);
+	}
+	/* Get Info: labels in a 120px column, fields beside them. */
+	.info {
+		display: grid;
+		grid-template-columns: 120px minmax(0, 1fr);
+		gap: 14px;
+		align-items: center;
+	}
+	.info label {
 		margin: 0;
 	}
-	.chevron {
-		display: inline-block;
-		color: var(--text-muted);
-		transition: transform 0.15s ease;
+	.info label[for='edit-description'],
+	.info label[for='edit-confidence'] {
+		align-self: start;
+		padding-top: 6px;
 	}
-	.chevron.collapsed {
-		transform: rotate(-90deg);
-	}
-	.row-between + .learn-session {
-		margin-top: 1rem;
-	}
-	.learn-session .muted {
-		margin-top: 0.3rem;
-	}
-	.ticked-today {
-		color: var(--success);
-		font-size: 0.9rem;
-		white-space: nowrap;
-	}
-	.row > button.link {
-		background: none;
-		border: 0;
-		padding: 0;
-		color: var(--text-muted);
-		font-size: 0.85rem;
-	}
-	.timer-card {
-		margin-top: 1rem;
-	}
-	.ticks-card {
-		margin: 1rem 0;
-	}
-	.ticks-card h3 {
-		margin: 0 0 0.5rem;
-		font-size: 1rem;
-	}
-	.timer-card .link {
-		background: none;
-		border: 0;
-		padding: 0;
-		margin-top: 0.5rem;
-		color: var(--text-muted);
-		font-size: 0.85rem;
-	}
-	.row-between + .empty-state,
-	.row-between + :global(.table-wrap) {
-		margin-top: 1rem;
-	}
-	.tag-pill.warn {
-		color: var(--warning);
-		border-color: var(--warning);
+	@media (max-width: 560px) {
+		.info {
+			grid-template-columns: 1fr;
+			gap: 6px;
+		}
 	}
 </style>

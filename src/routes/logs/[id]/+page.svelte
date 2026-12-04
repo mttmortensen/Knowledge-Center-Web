@@ -13,6 +13,7 @@
 	import { auth } from '$lib/stores/auth.svelte';
 	import { DemoForbiddenError } from '$lib/api/client';
 	import { comicTitle, comicByline } from '$lib/utils/comicTitle';
+	import { Button, Desk, Window, ask, useKeys } from '$lib/wb';
 
 	const logId = $derived(Number(page.params.id));
 
@@ -47,7 +48,7 @@
 				label: 'Node type',
 				value: node ? `${node.NodeType} · ${node.Status}` : null
 			},
-			{ label: 'Entry date', value: new Date(entry.EntryDate).toLocaleString() },
+			{ label: 'Entry date', value: new Date(entry.EntryDate).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) },
 			{
 				label: 'Title',
 				value: entry.Title ? null : 'Untitled — display name is generated'
@@ -110,7 +111,14 @@
 
 	async function deleteEntry() {
 		if (!entry) return;
-		if (!confirm('Delete this log entry?')) return;
+		const yes = await ask({
+			title: 'Delete this log entry?',
+			body: 'It is removed from its knowledge node for good.',
+			confirm: 'Delete',
+			cancel: 'Keep it',
+			danger: true
+		});
+		if (!yes) return;
 		try {
 			await logEntriesApi.delete(logId);
 			goto(`/nodes/${entry.NodeId}`);
@@ -123,91 +131,131 @@
 						: 'Failed to delete entry.';
 		}
 	}
+
+	function startEdit() {
+		if (!entry) return;
+		editTitle = entry.Title ?? '';
+		editContent = entry.Content;
+		editTagIds = entry.Tags.map((t) => t.TagId);
+		editNodeId = entry.NodeId;
+		editing = true;
+	}
+	function cancelEdit() {
+		if (!entry) return;
+		editing = false;
+		editContent = entry.Content;
+		editNodeId = entry.NodeId;
+	}
+
+	useKeys(() =>
+		editing
+			? [
+					{ key: 'F2', label: 'Save', run: saveEdit, disabled: saving },
+					{ key: 'Esc', label: 'Cancel edit', run: cancelEdit }
+				]
+			: [
+					{ key: 'F2', label: 'Edit', run: startEdit, disabled: !entry || auth.isDemo },
+					{ key: 'Esc', label: 'Back', run: () => history.back() }
+				]
+	);
 </script>
 
-<div class="container">
-	{#if entry}
-		<div class="breadcrumb">
-			<a href="/domains">Domains</a> /
-			{#if parent.node}
-				<a href="/domains/{parent.node.DomainId}">{parent.domain?.DomainName ?? 'Domain'}</a> /
-			{/if}
-			<a href="/nodes/{entry.NodeId}">{parent.node?.Title ?? 'Node'}</a> / Log
-		</div>
-	{/if}
-
-	{#if error}
-		<div class="error-banner">{error}</div>
-	{/if}
-
-	{#if loading}
-		<p class="muted">Loading…</p>
-	{:else if entry}
-		<div class="row-between">
-			{#if editing}
-				<input
-					type="text"
-					placeholder="Title (optional)"
-					bind:value={editTitle}
-					style="font-size: 1.4rem; font-weight: 600;"
-				/>
+<Desk narrow>
+	<div class="desk-col" style="--basis:760px">
+		<Window
+			title={entry
+				? `${parent.domain?.DomainName ?? 'Domain'} / ${parent.node?.Title ?? 'Node'} / Log`
+				: 'Log'}
+		>
+			{#snippet status()}{#if entry}<a href="/nodes/{entry.NodeId}">◂ {parent.node?.Title ?? 'Node'}</a>{/if}{/snippet}
+			{#snippet statusEnd()}{#if entry}{new Date(entry.EntryDate).toLocaleDateString()}{/if}{/snippet}
+			{#if loading}
+				<p class="empty">Loading…</p>
+			{:else if !entry}
+				<p class="problem inset">{error || 'Log entry not found.'}</p>
 			{:else}
-				<h1>{entry.Title || comicTitle(entry.LogId)}</h1>
+				<div class="win-section">
+					{#if editing}
+						<label for="edit-title">Title</label>
+						<input id="edit-title" type="text" placeholder="Optional: untitled logs get a comic-book title" bind:value={editTitle} />
+					{:else}
+						<h1>{entry.Title || comicTitle(entry.LogId)}</h1>
+						{#if !entry.Title}<p class="byline">{comicByline(entry.LogId)}</p>{/if}
+					{/if}
+					{#if error}<p class="problem">{error}</p>{/if}
+
+					<h2 class="section-cap">Details</h2>
+					<MetaPanel rows={metaRows} columns={2} />
+
+					<h2 class="section-cap">Entry</h2>
+					<TiptapEditor bind:value={editContent} editable={editing} onImageUpload={uploadImage} />
+
+					{#if editing}
+						<div class="edit-grid">
+							<label for="node">Knowledge node</label>
+							<NodeSelect id="node" bind:value={editNodeId} current={parent.node} />
+							<span class="label">Tags</span>
+							<TagPicker bind:selectedIds={editTagIds} />
+						</div>
+						<div class="buttons end">
+							<Button onclick={cancelEdit}>Cancel</Button>
+							<Button variant="default" onclick={saveEdit} disabled={saving}>{saving ? 'Saving…' : 'Save'}</Button>
+						</div>
+					{:else}
+						<div class="buttons">
+							<Button onclick={startEdit} disabled={auth.isDemo}>Edit</Button>
+							<Button variant="danger" onclick={deleteEntry} disabled={auth.isDemo}>Delete</Button>
+						</div>
+						{#if auth.isDemo}<p class="hint">Editing and deleting are disabled in demo mode.</p>{/if}
+					{/if}
+				</div>
 			{/if}
-		</div>
-
-		{#if !editing && !entry.Title}
-			<p class="muted entry-byline">{comicByline(entry.LogId)}</p>
-		{/if}
-
-		<h2 class="section-heading">Details</h2>
-		<div class="card meta-card">
-			<MetaPanel rows={metaRows} />
-		</div>
-
-		<h2 class="section-heading">Entry content</h2>
-		<TiptapEditor bind:value={editContent} editable={editing} onImageUpload={uploadImage} />
-
-		{#if editing}
-			<div class="field" style="margin-top: 1rem;">
-				<label for="node">Knowledge node</label>
-				<NodeSelect bind:value={editNodeId} current={parent.node} />
-			</div>
-			<div class="field">
-				<label for="tags">Tags</label>
-				<TagPicker bind:selectedIds={editTagIds} />
-			</div>
-			<div class="row">
-				<button class="primary" onclick={saveEdit} disabled={saving}>
-					{saving ? 'Saving…' : 'Save'}
-				</button>
-				<button
-					onclick={() => {
-						editing = false;
-						editContent = entry!.Content;
-						editNodeId = entry!.NodeId;
-					}}>Cancel</button
-				>
-			</div>
-		{:else}
-			<div class="row" style="margin-top: 1rem;">
-				<button onclick={() => (editing = true)} disabled={auth.isDemo}>Edit</button>
-				<button class="danger" onclick={deleteEntry} disabled={auth.isDemo}>Delete</button>
-			</div>
-			{#if auth.isDemo}
-				<p class="muted">Editing and deleting are disabled in demo mode.</p>
-			{/if}
-		{/if}
-	{/if}
-</div>
+		</Window>
+	</div>
+</Desk>
 
 <style>
-	.entry-byline {
-		margin-top: -0.5rem;
+	.inset {
+		margin: 14px;
 	}
-	@media (max-width: 640px) {
-		.entry-byline {
-			margin-top: 0.35rem;
+	h1 {
+		margin: 0;
+		font-size: 28px;
+	}
+	.byline {
+		margin: -6px 0 0;
+		font-family: var(--font-ui);
+		font-size: 15px;
+	}
+	label,
+	.label {
+		margin: 0;
+		font-family: var(--font-ui);
+		font-size: 16px;
+		letter-spacing: 0.04em;
+	}
+	.edit-grid {
+		display: grid;
+		grid-template-columns: 140px minmax(0, 1fr);
+		gap: 14px;
+		align-items: start;
+		padding-top: 12px;
+		border-top: var(--line-dotted);
+	}
+	.buttons {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 12px;
+	}
+	.buttons.end {
+		justify-content: flex-end;
+		padding-top: 12px;
+		border-top: var(--line);
+	}
+	@media (max-width: 560px) {
+		.edit-grid {
+			grid-template-columns: 1fr;
+			gap: 6px;
 		}
 	}
 </style>

@@ -3,7 +3,6 @@
 	import { domainsApi } from '$lib/api/domains';
 	import { knowledgeNodesApi } from '$lib/api/knowledgeNodes';
 	import type { Domain } from '$lib/types/api';
-	import { auth } from '$lib/stores/auth.svelte';
 	import DomainTable from '$lib/components/DomainTable.svelte';
 	import { currentSeason } from '$lib/stores/season.svelte';
 	import FilterBar from '$lib/components/FilterBar.svelte';
@@ -17,6 +16,7 @@
 		type FilterSelect
 	} from '$lib/utils/tableFilter';
 	import { onMount } from 'svelte';
+	import { Button, Desk, Dialog, Pill, RowCursor, Window, toast, useKeys } from '$lib/wb';
 
 	// /domains?archived=1 (the dashboard's Archived Domains card) opens on the
 	// archived domains.
@@ -105,6 +105,7 @@
 				DomainDescription: description,
 				DomainStatus: status
 			});
+			toast.show(`Created ${name}`);
 			name = '';
 			description = '';
 			status = 'Active';
@@ -116,62 +117,122 @@
 			creating = false;
 		}
 	}
+
+	// Keyboard: F2 opens the New domain dialog, ↑↓ ⏎ walk and open the list, Esc
+	// clears the filters when any are set.
+	const cursor = new RowCursor();
+	let filterBar: FilterBar | undefined = $state();
+	const filtering = $derived(search.trim() !== '' || filters.status !== ANY);
+	useKeys(() => [
+		{ key: 'F2', label: 'New domain', run: () => (showCreate = true) },
+		...cursor.keys('Open domain'),
+		{ key: 'Esc', label: 'Clear filters', run: () => filterBar?.clear(), disabled: !filtering }
+	]);
 </script>
 
-<div class="container">
-	<div class="row-between">
-		<h1>Domains</h1>
-		<button class="primary" onclick={() => (showCreate = !showCreate)}>
-			{showCreate ? 'Cancel' : 'New domain'}
-		</button>
+<Desk>
+	<div class="desk-col" style="--basis:960px; --grow:3">
+		<Window title={showArchived && filters.status === ARCHIVED ? 'Domains · Archived' : 'Domains'}>
+			{#snippet status()}{loading ? 'Loading…' : `${visibleDomains.length} ${visibleDomains.length === 1 ? 'domain' : 'domains'}`}{/snippet}
+			{#snippet statusEnd()}{#if currentSeason.season}“This season” comes from the active season’s lineup{/if}{/snippet}
+			<div class="win-head">
+				<h1>Domains</h1>
+				<span class="end"><Button variant="default" onclick={() => (showCreate = true)}>New domain</Button></span>
+			</div>
+
+			{#if error}<p class="problem inset">{error}</p>{/if}
+
+			{#if loading}
+				<p class="empty">Loading…</p>
+			{:else if domains.length === 0}
+				<p class="empty">No domains yet. Create one to get started.</p>
+			{:else}
+				<FilterBar
+					bind:this={filterBar}
+					bind:search
+					bind:values={filters}
+					selects={filterSelects}
+					placeholder="Search name or description…"
+					searchLabel="Search domains"
+					shown={visibleDomains.length}
+					total={domainPool.length}
+					itemLabel="domains"
+				/>
+				<div class="list" {@attach cursor.attach}>
+					{#if visibleDomains.length === 0}
+						<p class="empty">No domains match these filters.</p>
+					{:else}
+						<DomainTable domains={visibleDomains} {nodeCounts} />
+					{/if}
+				</div>
+			{/if}
+		</Window>
 	</div>
 
-	{#if error}
-		<div class="error-banner">{error}</div>
+	{#if currentSeason.season}
+		<div class="desk-col" style="--basis:260px; --grow:0">
+			<Window title="This season">
+				<div class="legend">
+					<span><Pill role="Focus">Focus</Pill> main attention</span>
+					<span><Pill role="Passive">Passive</Pill> kept alive</span>
+					<span><Pill role="Resting">Resting</Pill> not in the season</span>
+					<a href="/seasons/{currentSeason.season.SeasonId}">{currentSeason.season.Name} ▸</a>
+				</div>
+			</Window>
+		</div>
 	{/if}
+</Desk>
 
-	{#if showCreate}
-		<form class="card" onsubmit={createDomain}>
-			<div class="field">
-				<label for="name">Name</label>
-				<input id="name" type="text" bind:value={name} required />
-			</div>
-			<div class="field">
-				<label for="description">Description</label>
-				<textarea id="description" rows="2" bind:value={description}></textarea>
-			</div>
-			<div class="field">
-				<label for="status">Status</label>
-				<select id="status" bind:value={status}>
-					<option>Active</option>
-					<option>Inactive</option>
-				</select>
-			</div>
-			<button type="submit" class="primary" disabled={creating}>
-				{creating ? 'Creating…' : 'Create domain'}
-			</button>
-		</form>
-	{/if}
+<Dialog open={showCreate} title="New domain" onclose={() => (showCreate = false)} width="520px">
+	<form id="new-domain" class="form-stack" onsubmit={createDomain}>
+		<div>
+			<label for="name">Name</label>
+			<!-- svelte-ignore a11y_autofocus -->
+			<input id="name" type="text" bind:value={name} required autofocus />
+		</div>
+		<div>
+			<label for="description">Description</label>
+			<textarea id="description" rows="3" bind:value={description}></textarea>
+		</div>
+		<div>
+			<label for="status">Status</label>
+			<select id="status" bind:value={status}>
+				<option>Active</option>
+				<option>Inactive</option>
+			</select>
+		</div>
+	</form>
+	{#snippet actions()}
+		<Button onclick={() => (showCreate = false)}>Cancel</Button>
+		<Button type="submit" form="new-domain" variant="default" disabled={creating || !name.trim()}>
+			{creating ? 'Creating…' : 'Create domain'}
+		</Button>
+	{/snippet}
+</Dialog>
 
-	{#if loading}
-		<p class="muted">Loading…</p>
-	{:else if domains.length === 0}
-		<div class="empty-state">No domains yet. Create one to get started.</div>
-	{:else}
-		<FilterBar
-			bind:search
-			bind:values={filters}
-			selects={filterSelects}
-			placeholder="Search name or description…"
-			searchLabel="Search domains"
-			shown={visibleDomains.length}
-			total={domainPool.length}
-			itemLabel="domains"
-		/>
-		{#if visibleDomains.length === 0}
-			<div class="empty-state">No domains match these filters.</div>
-		{:else}
-			<DomainTable domains={visibleDomains} {nodeCounts} />
-		{/if}
-	{/if}
-</div>
+<style>
+	.inset {
+		margin: 0 14px 12px;
+	}
+	.list {
+		border-top: var(--line);
+	}
+	.legend {
+		padding: 14px 16px;
+		display: flex;
+		flex-direction: column;
+		gap: 10px;
+		font-family: var(--font-ui);
+		font-size: 15px;
+	}
+	.legend span {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+	}
+	.legend a {
+		margin-top: 4px;
+		padding-top: 10px;
+		border-top: var(--line-dotted);
+	}
+</style>

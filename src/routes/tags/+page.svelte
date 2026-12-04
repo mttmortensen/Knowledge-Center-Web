@@ -4,14 +4,40 @@
 	import type { Tag, TagListItem } from '$lib/types/api';
 	import { auth } from '$lib/stores/auth.svelte';
 	import { DemoForbiddenError } from '$lib/api/client';
-	import SortHeader from '$lib/components/SortHeader.svelte';
-	import { ariaSort, sortRows, type SortState } from '$lib/utils/tableSort';
+	import { page } from '$app/state';
+	import { knowledgeNodesApi } from '$lib/api/knowledgeNodes';
+	import { logEntriesApi } from '$lib/api/logEntries';
+	import { learnApi } from '$lib/api/learn';
+	import type { KnowledgeNode, LearnOpenQuestion, LogEntry } from '$lib/types/api';
+	import FindWindow from '$lib/components/FindWindow.svelte';
+	import { comicTitle } from '$lib/utils/comicTitle';
+	import { Button, Desk, Window, ask, toast, type KeyBinding } from '$lib/wb';
 
 	let tags = $state<TagListItem[]>([]);
-	let sort = $state<SortState>({ key: 'name', dir: 'asc' });
-	const rows = $derived(
-		sortRows(tags, sort, (tag, key) => (key === 'used' ? tag.UsageCount : tag.Name))
+	// For the "Tagged …" list and the Find window. Loaded beside the tags; a
+	// failure only empties those, the tag cloud still works.
+	let nodes = $state<KnowledgeNode[]>([]);
+	let logs = $state<LogEntry[]>([]);
+	let questions = $state<LearnOpenQuestion[]>([]);
+
+	const alphabetical = $derived([...tags].sort((a, b) => a.Name.localeCompare(b.Name)));
+	const maxUse = $derived(Math.max(1, ...tags.map((t) => t.UsageCount)));
+	/** Cloud size: 14px for unused, up to 30px for the most used tag. */
+	const sizeOf = (t: TagListItem) => Math.round(14 + (t.UsageCount / maxUse) * 16);
+
+	// ?tag=<name> (e.g. from a log's tag) opens with that tag picked.
+	let pickedId = $state<number | null>(null);
+	const picked = $derived(tags.find((t) => t.TagId === pickedId) ?? null);
+	const tagged = $derived(
+		picked
+			? logs
+					.filter((l) => l.Tags.some((t) => t.TagId === picked.TagId))
+					.sort((a, b) => new Date(b.EntryDate).getTime() - new Date(a.EntryDate).getTime())
+			: []
 	);
+	const nodeTitle = $derived(new Map(nodes.map((n) => [n.Id, n.Title])));
+	let newTagField: HTMLInputElement | undefined = $state();
+	let find: FindWindow | undefined = $state();
 	let loading = $state(true);
 	let error = $state('');
 
@@ -26,6 +52,13 @@
 		error = '';
 		try {
 			tags = await tagsApi.getAll();
+			const wanted = page.url.searchParams.get('tag');
+			if (pickedId === null && wanted) pickedId = tags.find((t) => t.Name === wanted)?.TagId ?? null;
+			[nodes, logs, questions] = await Promise.all([
+				knowledgeNodesApi.getAll().catch(() => []),
+				logEntriesApi.getAll().catch(() => []),
+				learnApi.getOpenQuestions().catch(() => [])
+			]);
 		} catch (err) {
 			error = err instanceof Error ? err.message : 'Failed to load tags.';
 		} finally {
@@ -41,7 +74,9 @@
 		creating = true;
 		error = '';
 		try {
-			await tagsApi.create(newTagName.trim());
+			const made = await tagsApi.create(newTagName.trim());
+			toast.show(`Added tag ${made.Name}`);
+			pickedId = made.TagId;
 			newTagName = '';
 			await load();
 		} catch (err) {
@@ -72,7 +107,16 @@
 	}
 
 	async function deleteTag(id: number) {
-		if (!confirm('Delete this tag? It will be removed from any entries using it.')) return;
+		const tag = tags.find((t) => t.TagId === id);
+		const yes = await ask({
+			title: `Delete the tag “${tag?.Name ?? ''}”?`,
+			body: `It comes off ${tag?.UsageCount ?? 0} ${tag?.UsageCount === 1 ? 'log' : 'logs'}. The logs themselves stay.`,
+			confirm: 'Delete',
+			cancel: 'Keep it',
+			danger: true
+		});
+		if (!yes) return;
+		if (pickedId === id) pickedId = null;
 		try {
 			await tagsApi.delete(id);
 			await load();
@@ -85,118 +129,211 @@
 						: 'Failed to delete tag.';
 		}
 	}
+
+	// The Find window's key scope is the live one, so the page's keys ride along.
+	const pageKeys: KeyBinding[] = [
+		{ key: 'F2', label: 'New tag', run: () => newTagField?.focus() },
+		{ key: 'F3', label: 'Find', run: () => find?.focus() },
+		{ key: 'Esc', label: 'Back', run: () => history.back() }
+	];
 </script>
 
-<div class="container">
-	<h1>Tags</h1>
+<Desk>
+	<div class="desk-col" style="--basis:520px">
+		<Window title="Tags · {tags.length}">
+			{#snippet status()}{tags.length} tags{#if auth.isDemo} · renaming and deleting are off in demo mode{/if}{/snippet}
+			<div class="cloud-wrap">
+				<h2 class="section-cap">All tags · size = how often used</h2>
+				{#if error}<p class="problem">{error}</p>{/if}
+				{#if loading}
+					<p class="hint">Loading…</p>
+				{:else if tags.length === 0}
+					<p class="hint">No tags yet.</p>
+				{:else}
+					<div class="cloud">
+						{#each alphabetical as tag (tag.TagId)}
+							<button
+								type="button"
+								class="tag"
+								class:on={tag.TagId === pickedId}
+								aria-pressed={tag.TagId === pickedId}
+								style:font-size="{sizeOf(tag)}px"
+								onclick={() => {
+									pickedId = pickedId === tag.TagId ? null : tag.TagId;
+									editingId = null;
+								}}>{tag.Name} <small>{tag.UsageCount}</small></button
+							>
+						{/each}
+					</div>
+				{/if}
+				<form class="add" onsubmit={createTag}>
+					<input type="text" placeholder="New tag name" aria-label="New tag name" bind:this={newTagField} bind:value={newTagName} />
+					<Button type="submit" disabled={creating || !newTagName.trim()}>+ Add tag</Button>
+				</form>
+			</div>
 
-	{#if error}
-		<div class="error-banner">{error}</div>
-	{/if}
-
-	<form class="card row" onsubmit={createTag}>
-		<input type="text" placeholder="New tag name" bind:value={newTagName} />
-		<button type="submit" class="primary" disabled={creating}>Add</button>
-	</form>
-
-	{#if loading}
-		<p class="muted">Loading…</p>
-	{:else if tags.length === 0}
-		<div class="empty-state">No tags yet.</div>
-	{:else}
-		<div class="card">
-			<table class="tag-table">
-				<thead>
-					<tr>
-						<th aria-sort={ariaSort(sort, 'name')}>
-							<SortHeader label="Name" sortKey="name" bind:sort />
-						</th>
-						<th class="col-used" aria-sort={ariaSort(sort, 'used')}>
-							<SortHeader label="Used in" sortKey="used" dir="desc" align="right" bind:sort />
-						</th>
-						<th class="col-actions"><span class="visually-hidden">Actions</span></th>
-					</tr>
-				</thead>
-				<tbody>
-					{#each rows as tag (tag.TagId)}
-						<tr>
-							{#if editingId === tag.TagId}
-								<td colspan="2">
-									<input type="text" bind:value={editingName} style="max-width: 220px;" />
-								</td>
-								<td class="col-actions">
-									<div class="row">
-										<button onclick={() => saveEdit(tag.TagId)}>Save</button>
-										<button onclick={() => (editingId = null)}>Cancel</button>
-									</div>
-								</td>
-							{:else}
-								<td><span class="tag-pill">{tag.Name}</span></td>
-								<td class="col-used muted"
-									>{tag.UsageCount} {tag.UsageCount === 1 ? 'log' : 'logs'}</td
-								>
-								<td class="col-actions">
-									<div class="row">
-										<button onclick={() => startEdit(tag)} disabled={auth.isDemo}>Rename</button>
-										<button
-											class="danger"
-											onclick={() => deleteTag(tag.TagId)}
-											disabled={auth.isDemo}>Delete</button
-										>
-									</div>
-								</td>
-							{/if}
-						</tr>
+			{#if picked}
+				<div class="tagged">
+					<div class="head">
+						{#if editingId === picked.TagId}
+							<form
+								class="rename"
+								onsubmit={(e) => {
+									e.preventDefault();
+									saveEdit(picked.TagId);
+								}}
+							>
+								<input type="text" bind:value={editingName} aria-label="Tag name" />
+								<Button small type="submit" variant="default">Save</Button>
+								<Button small onclick={() => (editingId = null)}>Cancel</Button>
+							</form>
+						{:else}
+							<span>Tagged “{picked.Name}” · {tagged.length} {tagged.length === 1 ? 'log' : 'logs'}</span>
+							<span class="tools">
+								<Button small onclick={() => startEdit(picked)} disabled={auth.isDemo}>Rename</Button>
+								<Button small variant="danger" onclick={() => deleteTag(picked.TagId)} disabled={auth.isDemo}>Delete</Button>
+							</span>
+						{/if}
+					</div>
+					{#each tagged as l (l.LogId)}
+						<a class="item" href="/logs/{l.LogId}">
+							<span class="text">
+								<span class="name">{l.Title || comicTitle(l.LogId)}</span>
+								<small>{nodeTitle.get(l.NodeId) ?? 'Node'} · {new Date(l.EntryDate).toLocaleDateString()}</small>
+							</span>
+							<span>Log</span>
+						</a>
+					{:else}
+						<p class="hint pad">No logs carry this tag yet.</p>
 					{/each}
-				</tbody>
-			</table>
-		</div>
-		{#if auth.isDemo}
-			<p class="muted">Renaming and deleting are disabled in demo mode.</p>
-		{/if}
-	{/if}
-</div>
+				</div>
+			{/if}
+		</Window>
+	</div>
+
+	<div class="desk-col" style="--basis:520px">
+		<FindWindow
+			bind:this={find}
+			{nodes}
+			{logs}
+			{tags}
+			{questions}
+			keys={pageKeys}
+			onpicktag={(t) => {
+				pickedId = t.TagId;
+				editingId = null;
+			}}
+		/>
+	</div>
+</Desk>
 
 <style>
-	.tag-table {
-		width: 100%;
-		border-collapse: collapse;
+	.cloud-wrap {
+		padding: 18px 20px;
+		display: flex;
+		flex-direction: column;
+		gap: 16px;
 	}
-	.tag-table th {
-		text-align: left;
-		font-size: 0.8rem;
-		color: var(--text-muted);
-		font-weight: 600;
-		/* No padding: the SortHeader button inside fills the cell and carries it. */
-		padding: 0;
-		border-bottom: 1px solid var(--border);
+	.cloud {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 10px;
 	}
-	.tag-table td {
-		padding: 0.5rem 0.75rem;
-		border-bottom: 1px solid var(--border);
-		vertical-align: middle;
+	.tag {
+		padding: 0 10px;
+		border-radius: var(--radius-pill);
+		box-shadow: none;
+		font-weight: 400;
+		line-height: 1.4;
 	}
-	.tag-table tbody tr:last-child td {
-		border-bottom: none;
+	.tag small {
+		font-size: 12px;
 	}
-	.col-used {
-		width: 1%;
-		white-space: nowrap;
+	.tag.on,
+	.tag.on:hover:not(:disabled) {
+		background: var(--sel-bg);
+		color: var(--sel-fg);
+	}
+	.add {
+		display: flex;
+		gap: 10px;
+		padding-top: 14px;
+		border-top: var(--line-dotted);
+	}
+	.add input {
+		flex: 0 1 260px;
+		min-width: 0;
+	}
+	.tagged {
+		border-top: var(--line);
+	}
+	.head {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 8px 12px;
+		padding: 6px 14px;
+		background: var(--head);
+		border-bottom: var(--line);
+		font-family: var(--font-ui);
+		font-size: var(--text-label);
+		letter-spacing: 0.06em;
+		text-transform: uppercase;
+	}
+	.tools,
+	.rename {
+		margin-left: auto;
+		display: flex;
+		gap: 8px;
+		text-transform: none;
+		letter-spacing: 0;
+	}
+	.rename {
+		margin-left: 0;
+		flex: 1;
+	}
+	.rename input {
+		flex: 1;
+		padding-top: 2px;
+		padding-bottom: 2px;
+	}
+	.item {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) 60px;
+		gap: 10px;
+		align-items: center;
+		min-height: var(--row-h);
+		padding: 6px 14px;
+		border-bottom: var(--line-dotted);
+		color: var(--ink);
+		font-family: var(--font-ui);
+		text-decoration: none;
+	}
+	.item:last-child {
+		border-bottom: 0;
+	}
+	.item:hover {
+		background: var(--head);
+		color: var(--ink);
+	}
+	.item > span:last-child {
 		text-align: right;
 	}
-	.col-actions {
-		width: 1%;
-		white-space: nowrap;
+	.text {
+		display: flex;
+		flex-direction: column;
+		min-width: 0;
 	}
-	.col-actions .row {
-		justify-content: flex-end;
-	}
-	.visually-hidden {
-		position: absolute;
-		width: 1px;
-		height: 1px;
+	.name {
 		overflow: hidden;
-		clip: rect(0 0 0 0);
+		text-overflow: ellipsis;
 		white-space: nowrap;
+	}
+	.text small {
+		font-size: 14px;
+	}
+	.pad {
+		padding: 14px;
 	}
 </style>

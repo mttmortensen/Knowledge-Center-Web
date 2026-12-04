@@ -18,6 +18,7 @@
 	import MetaPanel, { type MetaRow } from '$lib/components/MetaPanel.svelte';
 	import RolePill from '$lib/components/seasons/RolePill.svelte';
 	import { currentSeason } from '$lib/stores/season.svelte';
+	import { Button, Desk, Dialog, Pill, RowCursor, Window, ask, toast, useKeys } from '$lib/wb';
 
 	const domainId = $derived(Number(page.params.id));
 
@@ -42,11 +43,11 @@
 			{ label: 'Status', value: domain.DomainStatus, pill: 'default' },
 			{ label: 'Knowledge nodes', value: `${nodes.length}` },
 			{ label: 'Concepts', value: `${concepts} of ${nodes.length}` },
-			{ label: 'Created', value: new Date(domain.CreatedAt).toLocaleString() },
+			{ label: 'Created', value: new Date(domain.CreatedAt).toLocaleDateString() },
 			{ label: 'Projects', value: `${projects} of ${nodes.length}` },
-			{ label: 'Last used', value: new Date(domain.LastUsed).toLocaleString() },
+			{ label: 'Last used', value: new Date(domain.LastUsed).toLocaleDateString() },
 			{ label: 'Log entries', value: `${logTotal}` },
-			{ label: 'Last updated', value: new Date(domain.LastUpdated).toLocaleString() },
+			{ label: 'Last updated', value: new Date(domain.LastUpdated).toLocaleDateString() },
 			{
 				label: 'Actions',
 				value: `${openActionTotal} open · ${completedActionTotal} closed`
@@ -117,14 +118,16 @@
 		bulk('Archived', selectedNodes.filter((n) => !n.IsArchived), (id) => knowledgeNodesApi.archive(id));
 	const unarchiveSelected = () =>
 		bulk('Unarchived', selectedNodes.filter((n) => n.IsArchived), (id) => knowledgeNodesApi.unarchive(id));
-	function deleteSelected() {
+	async function deleteSelected() {
 		const n = selectedNodes.length;
-		if (
-			!confirm(
-				`Permanently delete ${n} ${n === 1 ? 'knowledge node' : 'knowledge nodes'} and all their log entries and actions? This cannot be undone.`
-			)
-		)
-			return;
+		const yes = await ask({
+			title: `Delete ${n} ${n === 1 ? 'node' : 'nodes'}?`,
+			body: `Permanently delete ${n} ${n === 1 ? 'knowledge node' : 'knowledge nodes'} and all their log entries and actions? This cannot be undone.`,
+			confirm: 'Delete',
+			cancel: 'Keep them',
+			danger: true
+		});
+		if (!yes) return;
 		bulk('Deleted', selectedNodes, (id) => knowledgeNodesApi.delete(id));
 	}
 
@@ -210,10 +213,14 @@
 	let archiving = $state(false);
 
 	async function setArchived(archived: boolean) {
-		const prompt = archived
-			? 'Archive this domain? Its knowledge nodes are archived with it.'
-			: 'Unarchive this domain? Its knowledge nodes are restored with it.';
-		if (!confirm(prompt)) return;
+		const yes = await ask({
+			title: archived ? 'Archive this domain?' : 'Unarchive this domain?',
+			body: archived
+				? 'Its knowledge nodes are archived with it. You can unarchive it later.'
+				: 'Its knowledge nodes are restored with it.',
+			confirm: archived ? 'Archive' : 'Unarchive'
+		});
+		if (!yes) return;
 		archiving = true;
 		error = '';
 		try {
@@ -233,14 +240,17 @@
 
 	async function deleteDomain() {
 		const nodeCount = domain?.KnowledgeNodes.length ?? 0;
-		if (
-			!confirm(
-				`Permanently delete "${domain?.DomainName}" along with its ${nodeCount} ` +
-					`knowledge ${nodeCount === 1 ? 'node' : 'nodes'} and all their log entries and actions? ` +
-					'This cannot be undone.'
-			)
-		)
-			return;
+		const yes = await ask({
+			title: 'Delete this domain?',
+			body:
+				`Permanently delete “${domain?.DomainName}” along with its ${nodeCount} ` +
+				`knowledge ${nodeCount === 1 ? 'node' : 'nodes'} and all their log entries and actions? ` +
+				'This cannot be undone.',
+			confirm: 'Delete',
+			cancel: 'Keep it',
+			danger: true
+		});
+		if (!yes) return;
 		try {
 			await domainsApi.delete(domainId);
 			goto('/domains?archived=1');
@@ -267,6 +277,7 @@
 				ConfidenceLevel: nodeConfidence,
 				Status: nodeStatus
 			});
+			toast.show(`Created ${nodeTitle}`);
 			nodeTitle = '';
 			nodeDescription = '';
 			nodeConfidence = 3;
@@ -278,189 +289,230 @@
 			creatingNode = false;
 		}
 	}
+
+	const cursor = new RowCursor();
+	// A dialog pushes its own key scope, so these only run while none is open.
+	useKeys(() => [
+		{ key: 'F2', label: 'New node', run: () => (showCreateNode = true), disabled: !domain || domain.IsArchived },
+		...cursor.keys('Open node', { checkable: true }),
+		{ key: 'Esc', label: 'Back', run: () => history.back() }
+	]);
+
+	function startEdit() {
+		if (!domain) return;
+		editName = domain.DomainName;
+		editDescription = domain.DomainDescription;
+		editStatus = domain.DomainStatus;
+		editing = true;
+	}
 </script>
 
-<div class="container">
-	<div class="breadcrumb">
-		{#if domain?.IsArchived}
-			<a href="/domains?archived=1">Archived Domains</a>
-		{:else}
-			<a href="/domains">Domains</a>
-		{/if}
-		/ {domain?.DomainName ?? '…'}
-	</div>
-
-	{#if error}
-		<div class="error-banner">{error}</div>
-	{/if}
-
-	{#if loading}
-		<p class="muted">Loading…</p>
-	{:else if domain}
-		<div class="card">
-			{#if editing}
-				<form onsubmit={saveEdit}>
-					<div class="field">
-						<label for="edit-name">Name</label>
-						<input id="edit-name" type="text" bind:value={editName} required />
-					</div>
-					<div class="field">
-						<label for="edit-description">Description</label>
-						<textarea id="edit-description" rows="2" bind:value={editDescription}></textarea>
-					</div>
-					<div class="field">
-						<label for="edit-status">Status</label>
-						<select id="edit-status" bind:value={editStatus}>
-							<option>Active</option>
-							<option>Inactive</option>
-						</select>
-					</div>
-					<div class="row">
-						<button type="submit" class="primary" disabled={saving}>
-							{saving ? 'Saving…' : 'Save'}
-						</button>
-						<button type="button" onclick={() => (editing = false)}>Cancel</button>
-					</div>
-				</form>
+<Desk>
+	<div class="desk-col" style="--basis:960px">
+		<Window title="{domain?.IsArchived ? 'Archived Domains' : 'Domains'} / {domain?.DomainName ?? '…'}">
+			{#snippet status()}
+				<a href={domain?.IsArchived ? '/domains?archived=1' : '/domains'}
+					>◂ {domain?.IsArchived ? 'Archived Domains' : 'All domains'}</a
+				>
+			{/snippet}
+			{#if loading}
+				<p class="empty">Loading…</p>
+			{:else if !domain}
+				<p class="problem inset">{error || 'Domain not found.'}</p>
 			{:else}
-				<div class="row-between">
-					<h1>{domain.DomainName}</h1>
-					<div class="row">
-						{#if seasonRole && currentSeason.season}
-							<a href="/seasons/{currentSeason.season.SeasonId}" title={currentSeason.season.Name}>
-								<RolePill role={seasonRole} label="{seasonRole} this season" />
-							</a>
-						{/if}
-						{#if domain.IsArchived}
-							<span class="tag-pill archived">Archived</span>
-						{/if}
-						<span class="tag-pill">{domain.DomainStatus}</span>
+				<div class="win-section">
+					<div class="title-row">
+						<h1>{domain.DomainName}</h1>
+						<span class="pills">
+							{#if seasonRole && currentSeason.season}
+								<a href="/seasons/{currentSeason.season.SeasonId}" title={currentSeason.season.Name}>
+									<RolePill role={seasonRole} label="{seasonRole} this season" />
+								</a>
+							{/if}
+							{#if domain.IsArchived}<Pill status="archived">Archived</Pill>{/if}
+							<Pill variant={domain.DomainStatus === 'Active' ? 'outline' : 'dashed'}>{domain.DomainStatus}</Pill>
+						</span>
 					</div>
-				</div>
-				{#if domain.IsArchived && domain.ArchivedAt}
-					<p class="muted">Archived {new Date(domain.ArchivedAt).toLocaleString()}</p>
-				{/if}
+					{#if domain.IsArchived && domain.ArchivedAt}
+						<p class="hint">Archived {new Date(domain.ArchivedAt).toLocaleString()}</p>
+					{/if}
+					{#if error}<p class="problem">{error}</p>{/if}
 
-				<h2 class="section-heading">Details</h2>
-				<MetaPanel rows={metaRows} columns={2} />
+					<h2 class="section-cap">Details</h2>
+					<MetaPanel rows={metaRows} columns={2} />
 
-				<h2 class="section-heading">Description</h2>
-				<p class="domain-description">{domain.DomainDescription || 'No description yet.'}</p>
+					<h2 class="section-cap">Description</h2>
+					<p class="description">{domain.DomainDescription || 'No description yet.'}</p>
 
-				<div class="row">
-					<button onclick={() => (editing = true)} disabled={auth.isDemo}>Edit</button>
-					{#if domain.IsArchived}
-						<button onclick={() => setArchived(false)} disabled={auth.isDemo || archiving}>
-							Unarchive
-						</button>
-						<button class="danger" onclick={deleteDomain} disabled={auth.isDemo}>Delete</button>
-					{:else}
-						<button onclick={() => setArchived(true)} disabled={auth.isDemo || archiving}>
-							Archive
-						</button>
+					<div class="buttons">
+						<Button onclick={startEdit} disabled={auth.isDemo}>Edit</Button>
+						{#if domain.IsArchived}
+							<Button onclick={() => setArchived(false)} disabled={auth.isDemo || archiving}>Unarchive</Button>
+							<Button variant="danger" onclick={deleteDomain} disabled={auth.isDemo}>Delete</Button>
+						{:else}
+							<Button onclick={() => setArchived(true)} disabled={auth.isDemo || archiving}>Archive</Button>
+						{/if}
+					</div>
+					{#if auth.isDemo}
+						<p class="hint">Editing, archiving and deleting are disabled in demo mode.</p>
 					{/if}
 				</div>
-				{#if auth.isDemo}
-					<p class="muted">Editing, archiving and deleting are disabled in demo mode.</p>
+			{/if}
+		</Window>
+
+		{#if domain}
+			<Window title="Knowledge Nodes">
+				{#snippet status()}{domain?.KnowledgeNodes.length ?? 0}
+					{domain?.KnowledgeNodes.length === 1 ? 'node' : 'nodes'}{#if bulkNotice}
+						· {bulkNotice}{/if}{/snippet}
+				{#snippet statusEnd()}Tracking = focus time · Ticks{/snippet}
+				<div class="toolbar">
+					<Button variant="default" onclick={() => (showCreateNode = true)} disabled={domain.IsArchived}>New node</Button>
+				</div>
+				{#if domain.KnowledgeNodes.length === 0}
+					<p class="empty">No knowledge nodes in this domain.</p>
+				{:else}
+					<BulkBar
+						count={selectedNodes.length}
+						shown={domain.KnowledgeNodes.length}
+						itemLabel="knowledge nodes"
+						busy={bulkBusy}
+						onselectall={() => domain?.KnowledgeNodes.forEach((n) => selected.add(n.Id))}
+						onclear={() => selected.clear()}
+					>
+						<select aria-label="Set status" bind:value={bulkStatus} onchange={setStatusSelected} disabled={bulkBusy}>
+							<option value="">Set status…</option>
+							<option>Exploring</option>
+							<option>Learning</option>
+							<option>Mastered</option>
+						</select>
+						{#if selectedNodes.some((n) => !n.IsArchived)}
+							<button type="button" onclick={archiveSelected} disabled={bulkBusy}>Archive</button>
+						{/if}
+						{#if selectedNodes.some((n) => n.IsArchived)}
+							<button type="button" onclick={unarchiveSelected} disabled={bulkBusy}>Unarchive</button>
+						{/if}
+						<button type="button" class="danger" onclick={deleteSelected} disabled={bulkBusy}>Delete</button>
+					</BulkBar>
+					<div {@attach cursor.attach}>
+						<KnowledgeNodeTable
+							nodes={domain.KnowledgeNodes}
+							{logCounts}
+							{actionCounts}
+							{learnCounts}
+							{tickTotals}
+							{selected}
+						/>
+					</div>
 				{/if}
-			{/if}
-		</div>
-
-		<div class="row-between">
-			<h2>Knowledge Nodes</h2>
-			<button class="primary" onclick={() => (showCreateNode = !showCreateNode)}>
-				{showCreateNode ? 'Cancel' : 'New node'}
-			</button>
-		</div>
-
-		{#if showCreateNode}
-			<form class="card" onsubmit={createNode}>
-				<div class="field">
-					<label for="node-title">Title</label>
-					<input id="node-title" type="text" bind:value={nodeTitle} required />
-				</div>
-				<div class="field">
-					<label for="node-type">Type</label>
-					<select id="node-type" bind:value={nodeType}>
-						<option>Concept</option>
-						<option>Project</option>
-					</select>
-				</div>
-				<div class="field">
-					<label for="node-description">Description</label>
-					<textarea id="node-description" rows="2" bind:value={nodeDescription}></textarea>
-				</div>
-				<div class="field">
-					<label for="node-confidence">Confidence (1-5)</label>
-					<input
-						id="node-confidence"
-						type="number"
-						min="1"
-						max="5"
-						bind:value={nodeConfidence}
-					/>
-				</div>
-				<div class="field">
-					<label for="node-status">Status</label>
-					<select id="node-status" bind:value={nodeStatus}>
-						<option>Exploring</option>
-						<option>Learning</option>
-						<option>Mastered</option>
-					</select>
-				</div>
-				<button type="submit" class="primary" disabled={creatingNode}>
-					{creatingNode ? 'Creating…' : 'Create node'}
-				</button>
-			</form>
+			</Window>
 		{/if}
+	</div>
+</Desk>
 
-		{#if domain.KnowledgeNodes.length === 0}
-			<div class="empty-state">No knowledge nodes in this domain.</div>
-		{:else}
-			{#if bulkNotice}
-				<p class="muted bulk-notice">{bulkNotice}</p>
-			{/if}
-			<BulkBar
-				count={selectedNodes.length}
-				shown={domain.KnowledgeNodes.length}
-				itemLabel="knowledge nodes"
-				busy={bulkBusy}
-				onselectall={() => domain?.KnowledgeNodes.forEach((n) => selected.add(n.Id))}
-				onclear={() => selected.clear()}
-			>
-				<select aria-label="Set status" bind:value={bulkStatus} onchange={setStatusSelected} disabled={bulkBusy}>
-					<option value="">Set status…</option>
+<Dialog open={editing} title="Edit domain" onclose={() => (editing = false)} width="540px">
+	<form id="edit-domain" class="form-stack" onsubmit={saveEdit}>
+		<div>
+			<label for="edit-name">Name</label>
+			<input id="edit-name" type="text" bind:value={editName} required />
+		</div>
+		<div>
+			<label for="edit-description">Description</label>
+			<textarea id="edit-description" rows="4" bind:value={editDescription}></textarea>
+		</div>
+		<div>
+			<label for="edit-status">Status</label>
+			<select id="edit-status" bind:value={editStatus}>
+				<option>Active</option>
+				<option>Inactive</option>
+			</select>
+		</div>
+	</form>
+	{#snippet actions()}
+		<Button onclick={() => (editing = false)}>Cancel</Button>
+		<Button type="submit" form="edit-domain" variant="default" disabled={saving}>{saving ? 'Saving…' : 'Save'}</Button>
+	{/snippet}
+</Dialog>
+
+<Dialog open={showCreateNode} title="New knowledge node" onclose={() => (showCreateNode = false)} width="560px">
+	<form id="new-node" class="form-stack" onsubmit={createNode}>
+		<div>
+			<label for="node-title">Title</label>
+			<!-- svelte-ignore a11y_autofocus -->
+			<input id="node-title" type="text" bind:value={nodeTitle} required autofocus />
+		</div>
+		<div class="pair">
+			<div>
+				<label for="node-type">Type</label>
+				<select id="node-type" bind:value={nodeType}>
+					<option>Concept</option>
+					<option>Project</option>
+				</select>
+			</div>
+			<div>
+				<label for="node-status">Status</label>
+				<select id="node-status" bind:value={nodeStatus}>
 					<option>Exploring</option>
 					<option>Learning</option>
 					<option>Mastered</option>
 				</select>
-				{#if selectedNodes.some((n) => !n.IsArchived)}
-					<button type="button" onclick={archiveSelected} disabled={bulkBusy}>Archive</button>
-				{/if}
-				{#if selectedNodes.some((n) => n.IsArchived)}
-					<button type="button" onclick={unarchiveSelected} disabled={bulkBusy}>Unarchive</button>
-				{/if}
-				<button type="button" class="danger" onclick={deleteSelected} disabled={bulkBusy}>Delete</button>
-			</BulkBar>
-			<KnowledgeNodeTable
-				nodes={domain.KnowledgeNodes}
-				{logCounts}
-				{actionCounts}
-				{learnCounts}
-				{tickTotals}
-				{selected}
-			/>
-		{/if}
-	{/if}
-</div>
+			</div>
+		</div>
+		<div>
+			<label for="node-description">Description</label>
+			<textarea id="node-description" rows="3" bind:value={nodeDescription}></textarea>
+		</div>
+		<div>
+			<label for="node-confidence">Confidence · {nodeConfidence}/5</label>
+			<input id="node-confidence" type="range" min="1" max="5" step="1" bind:value={nodeConfidence} />
+		</div>
+	</form>
+	{#snippet actions()}
+		<Button onclick={() => (showCreateNode = false)}>Cancel</Button>
+		<Button type="submit" form="new-node" variant="default" disabled={creatingNode || !nodeTitle.trim()}>
+			{creatingNode ? 'Creating…' : 'Create node'}
+		</Button>
+	{/snippet}
+</Dialog>
 
 <style>
-	.bulk-notice {
-		margin: 0 0 0.5rem;
-		font-size: 0.85rem;
+	.inset {
+		margin: 14px;
 	}
-	.domain-description {
+	.title-row {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 10px;
+	}
+	.title-row h1 {
+		margin: 0;
+		font-size: var(--text-display);
+	}
+	.pills {
+		margin-left: auto;
+		display: flex;
+		flex-wrap: wrap;
+		gap: 8px;
+	}
+	.pills a:hover {
+		background: none;
+	}
+	.description {
+		margin: 0;
+		font-family: var(--font-read);
+		font-size: 14px;
 		white-space: pre-wrap;
-		margin: 0 0 1.25rem;
+	}
+	.buttons {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 12px;
+	}
+	.toolbar {
+		display: flex;
+		justify-content: flex-end;
+		padding: 10px 14px;
+		border-bottom: var(--line);
 	}
 </style>

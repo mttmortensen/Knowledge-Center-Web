@@ -9,6 +9,7 @@
 	import type { ActionItem } from '$lib/types/api';
 	import { auth } from '$lib/stores/auth.svelte';
 	import { DemoForbiddenError } from '$lib/api/client';
+	import { Button, Desk, Dialog, Pill, Window, ask, useKeys } from '$lib/wb';
 
 	const actionId = $derived(Number(page.params.id));
 
@@ -57,10 +58,10 @@
 				value: statusLabel(action.Status),
 				pill: action.Status === 'Open' ? 'open' : 'completed'
 			},
-			{ label: 'Created', value: new Date(action.CreatedAt).toLocaleString() },
+			{ label: 'Created', value: new Date(action.CreatedAt).toLocaleDateString() },
 			{
 				label: 'Completed',
-				value: action.CompletedAt ? new Date(action.CompletedAt).toLocaleString() : null
+				value: action.CompletedAt ? new Date(action.CompletedAt).toLocaleDateString() : null
 			},
 			{ label: 'Action ID', value: `#${action.Id}` }
 		];
@@ -170,7 +171,14 @@
 
 	async function deleteAction() {
 		if (!action) return;
-		if (!confirm('Delete this action?')) return;
+		const yes = await ask({
+			title: 'Delete this action?',
+			body: 'It is removed from its knowledge node for good, follow-up and all.',
+			confirm: 'Delete',
+			cancel: 'Keep it',
+			danger: true
+		});
+		if (!yes) return;
 		try {
 			await actionsApi.delete(actionId);
 			goto(`/nodes/${action.KnowledgeNodeId}`);
@@ -183,148 +191,169 @@
 						: 'Failed to delete action.';
 		}
 	}
+
+	function startEdit() {
+		if (!action) return;
+		editText = action.ActionText;
+		editNodeId = action.KnowledgeNodeId;
+		editing = true;
+	}
+
+	useKeys(() => [
+		{ key: 'F2', label: 'Edit', run: startEdit, disabled: !action || auth.isDemo },
+		{
+			key: 'F3',
+			label: action?.Status === 'Open' ? 'Mark complete' : 'Reopen',
+			run: () => (action?.Status === 'Open' ? startCompleting() : reopen()),
+			disabled: !action || auth.isDemo
+		},
+		{ key: 'Esc', label: 'Back', run: () => history.back() }
+	]);
 </script>
 
-<div class="container">
-	{#if action}
-		<div class="breadcrumb">
-			<a href="/domains">Domains</a> /
-			{#if parent.node}
-				<a href="/domains/{parent.node.DomainId}">{parent.domain?.DomainName ?? 'Domain'}</a> /
-			{/if}
-			<a href="/nodes/{action.KnowledgeNodeId}">{parent.node?.Title ?? 'Node'}</a> / Action
-		</div>
-	{/if}
-
-	{#if error}
-		<div class="error-banner">{error}</div>
-	{/if}
-
-	{#if loading}
-		<p class="muted">Loading…</p>
-	{:else if action}
-		<div class="row-between">
-			<h1>Action</h1>
-			<span
-				class="tag-pill"
-				class:open={action.Status === 'Open'}
-				class:completed={action.Status === 'Completed'}
-			>
-				{statusLabel(action.Status)}
-			</span>
-		</div>
-
-		<h2 class="section-heading">Details</h2>
-		<div class="card meta-card">
-			<MetaPanel rows={metaRows} />
-		</div>
-
-		<h2 class="section-heading">Action text</h2>
-		{#if editing}
-			<div class="field">
-				<label for="edit-text">Action</label>
-				<textarea id="edit-text" rows="3" bind:value={editText}></textarea>
-			</div>
-			<div class="field">
-				<label for="edit-node">Knowledge node</label>
-				<NodeSelect id="edit-node" bind:value={editNodeId} current={parent.node} />
-			</div>
-			<div class="row">
-				<button class="primary" onclick={saveEdit} disabled={saving}>
-					{saving ? 'Saving…' : 'Save'}
-				</button>
-				<button
-					onclick={() => {
-						editing = false;
-						editText = action!.ActionText;
-						editNodeId = action!.KnowledgeNodeId;
-					}}>Cancel</button
-				>
-			</div>
-		{:else}
-			<div class="card">
-				<p class="action-text">{action.ActionText}</p>
-			</div>
-			{#if completing}
-				<div class="field" style="margin-top: 1rem;">
-					<label for="complete-follow-up">Follow-up (optional)</label>
-					<textarea
-						id="complete-follow-up"
-						rows="3"
-						maxlength="2000"
-						placeholder="What happened after?"
-						bind:value={followUpText}
-					></textarea>
-				</div>
-				<div class="row">
-					<button class="primary" onclick={complete} disabled={savingFollowUp}>
-						{savingFollowUp ? 'Closing…' : 'Close action'}
-					</button>
-					<button onclick={() => (completing = false)}>Cancel</button>
-				</div>
+<Desk narrow>
+	<div class="desk-col" style="--basis:720px">
+		<Window
+			title={action ? `${parent.domain?.DomainName ?? 'Domain'} / ${parent.node?.Title ?? 'Node'} / Action` : 'Action'}
+		>
+			{#snippet status()}{#if action}<a href="/nodes/{action.KnowledgeNodeId}">◂ {parent.node?.Title ?? 'Node'}</a>{/if}{/snippet}
+			{#if loading}
+				<p class="empty">Loading…</p>
+			{:else if !action}
+				<p class="problem inset">{error || 'Action not found.'}</p>
 			{:else}
-				<div class="row" style="margin-top: 1rem;">
-					<button onclick={() => (editing = true)} disabled={auth.isDemo}>Edit</button>
-					{#if action.Status === 'Open'}
-						<button onclick={startCompleting} disabled={auth.isDemo}>Mark complete</button>
-					{:else}
-						<button onclick={reopen} disabled={auth.isDemo}>Reopen</button>
-					{/if}
-					<button class="danger" onclick={deleteAction} disabled={auth.isDemo}>Delete</button>
-				</div>
-			{/if}
-			{#if auth.isDemo}
-				<p class="muted">Editing and deleting are disabled in demo mode.</p>
-			{/if}
-		{/if}
+				<div class="win-section">
+					<div class="title-row">
+						<h1>{action.ActionText}</h1>
+						<Pill status={statusLabel(action.Status)} size="lg">{statusLabel(action.Status)}</Pill>
+					</div>
+					{#if error}<p class="problem">{error}</p>{/if}
 
-		<!-- The note survives a reopen, so show it on open actions too, but the
-		     API only lets a closed action's note change. -->
-		{#if action.Status === 'Completed' || action.FollowUp}
-			<h2 class="section-heading">Follow-up</h2>
-			{#if editingFollowUp}
-				<div class="field">
-					<label for="edit-follow-up">Follow-up</label>
-					<textarea
-						id="edit-follow-up"
-						rows="3"
-						maxlength="2000"
-						placeholder="What happened after?"
-						bind:value={followUpText}
-					></textarea>
-				</div>
-				<div class="row">
-					<button class="primary" onclick={saveFollowUp} disabled={savingFollowUp}>
-						{savingFollowUp ? 'Saving…' : 'Save'}
-					</button>
-					<button onclick={() => (editingFollowUp = false)}>Cancel</button>
-				</div>
-				<p class="muted">Leave it blank to remove the follow-up.</p>
-			{:else}
-				{#if action.FollowUp}
-					<div class="card">
-						<p class="action-text">{action.FollowUp}</p>
+					<h2 class="section-cap">Details</h2>
+					<MetaPanel rows={metaRows} columns={2} />
+
+					<div class="buttons">
+						{#if action.Status === 'Open'}
+							<Button variant="default" onclick={startCompleting} disabled={auth.isDemo}>Mark complete</Button>
+						{:else}
+							<Button onclick={reopen} disabled={auth.isDemo}>Reopen</Button>
+						{/if}
+						<Button onclick={startEdit} disabled={auth.isDemo}>Edit</Button>
+						<Button variant="danger" onclick={deleteAction} disabled={auth.isDemo}>Delete</Button>
 					</div>
-				{:else}
-					<p class="muted">No follow-up yet.</p>
-				{/if}
-				{#if action.Status === 'Completed'}
-					<div class="row" style="margin-top: 1rem;">
-						<button onclick={startEditingFollowUp} disabled={auth.isDemo}>
-							{action.FollowUp ? 'Edit follow-up' : 'Add follow-up'}
-						</button>
+					{#if auth.isDemo}<p class="hint">Editing and deleting are disabled in demo mode.</p>{/if}
+				</div>
+
+				<!-- The note survives a reopen, so it shows on open actions too, but the
+				     API only lets a closed action's note change. -->
+				{#if action.Status === 'Completed' || action.FollowUp}
+					<div class="win-section">
+						<h2 class="section-cap">Follow-up</h2>
+						{#if editingFollowUp}
+							<label for="edit-follow-up" class="sr-only">Follow-up</label>
+							<textarea
+								id="edit-follow-up"
+								rows="4"
+								maxlength="2000"
+								placeholder="What happened after?"
+								bind:value={followUpText}
+							></textarea>
+							<p class="hint">Leave it blank to remove the follow-up.</p>
+							<div class="buttons">
+								<Button onclick={() => (editingFollowUp = false)}>Cancel</Button>
+								<Button variant="default" onclick={saveFollowUp} disabled={savingFollowUp}
+									>{savingFollowUp ? 'Saving…' : 'Save'}</Button
+								>
+							</div>
+						{:else}
+							{#if action.FollowUp}
+								<p class="callout follow-up">{action.FollowUp}</p>
+							{:else}
+								<p class="hint">No follow-up yet.</p>
+							{/if}
+							{#if action.Status === 'Completed'}
+								<div class="buttons">
+									<Button onclick={startEditingFollowUp} disabled={auth.isDemo}
+										>{action.FollowUp ? 'Edit follow-up' : 'Add follow-up'}</Button
+									>
+								</div>
+							{:else}
+								<p class="hint">Close the action again to change its follow-up.</p>
+							{/if}
+						{/if}
 					</div>
-				{:else}
-					<p class="muted">Close the action again to change its follow-up.</p>
 				{/if}
 			{/if}
-		{/if}
-	{/if}
-</div>
+		</Window>
+	</div>
+</Desk>
+
+<Dialog open={completing} title="Close this action" escLabel="Keep it open" onclose={() => (completing = false)} width="520px">
+	<div class="form-stack">
+		<p class="quote">{action?.ActionText}</p>
+		<div>
+			<label for="complete-follow-up">Follow-up (optional)</label>
+			<textarea
+				id="complete-follow-up"
+				rows="4"
+				maxlength="2000"
+				placeholder="What happened after?"
+				bind:value={followUpText}
+			></textarea>
+		</div>
+	</div>
+	{#snippet actions()}
+		<Button onclick={() => (completing = false)}>Keep it open</Button>
+		<Button variant="default" onclick={complete} disabled={savingFollowUp}>{savingFollowUp ? 'Closing…' : 'Close action'}</Button>
+	{/snippet}
+</Dialog>
+
+<Dialog open={editing} title="Edit action" onclose={() => (editing = false)} width="560px">
+	<div class="form-stack">
+		<div>
+			<label for="edit-text">Action</label>
+			<textarea id="edit-text" rows="3" bind:value={editText}></textarea>
+		</div>
+		<div>
+			<label for="edit-node">Knowledge node</label>
+			<NodeSelect id="edit-node" bind:value={editNodeId} current={parent.node} />
+		</div>
+	</div>
+	{#snippet actions()}
+		<Button onclick={() => (editing = false)}>Cancel</Button>
+		<Button variant="default" onclick={saveEdit} disabled={saving || !editText.trim()}>{saving ? 'Saving…' : 'Save'}</Button>
+	{/snippet}
+</Dialog>
 
 <style>
-	.action-text {
+	.inset {
+		margin: 14px;
+	}
+	.title-row {
+		display: flex;
+		align-items: flex-start;
+		gap: 14px;
+	}
+	.title-row h1 {
+		flex: 1;
+		margin: 0;
+		font-size: 26px;
+		line-height: 1.2;
+	}
+	.buttons {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 12px;
+	}
+	.follow-up {
 		margin: 0;
 		white-space: pre-wrap;
+	}
+	.quote {
+		margin: 0;
+		padding: 8px 12px;
+		border: var(--line-dotted);
+		font-family: var(--font-ui);
+		font-size: 17px;
 	}
 </style>

@@ -2,6 +2,7 @@
 	import { goto } from '$app/navigation';
 	import { browserSupportsWebAuthn } from '@simplewebauthn/browser';
 	import { guessDeviceName, passkeyError, registerPasskey } from '$lib/api/auth';
+	import { Button, Window } from '$lib/wb';
 
 	let code = $state('');
 	let deviceName = $state(guessDeviceName());
@@ -24,76 +25,89 @@
 	}
 </script>
 
+<!-- A new device: trade a one-time setup code for a passkey on this device. -->
 <div class="login-wrap">
-	<form class="card login-card" onsubmit={handleSubmit}>
-		<h1>KC</h1>
-		<p class="muted">
-			Enter a setup code to create a passkey on this device. Get one from the Passkeys page on a signed-in
-			device, or from the server.
-		</p>
+	<div class="login">
+		<Window title="◆ KC · Set up this device">
+			{#snippet status()}A code works once{/snippet}
+			<form class="body" onsubmit={handleSubmit}>
+				<p>
+					Enter a setup code to create a passkey on this device. Get one from Settings on a signed-in device, or
+					from the server.
+				</p>
 
-		{#if !supported}
-			<div class="error-banner">This browser doesn't support passkeys. Try a current Chrome, Edge or Safari.</div>
-		{/if}
-		{#if error}
-			<div class="error-banner">{error}</div>
-		{/if}
+				{#if !supported}
+					<p class="problem">This browser doesn't support passkeys. Try a current Chrome, Edge or Safari.</p>
+				{/if}
+				{#if error}<p class="problem">{error}</p>{/if}
 
-		<div class="field">
-			<label for="code">Setup code</label>
-			<input
-				id="code"
-				type="text"
-				value={code}
-				oninput={(e) => (code = e.currentTarget.value.toUpperCase())}
-				placeholder="ABCD-EFGH"
-				autocapitalize="characters"
-				autocomplete="one-time-code"
-				spellcheck="false"
-				class="code-input"
-				required
-			/>
-		</div>
-		<div class="field">
-			<label for="device">Name this device</label>
-			<input id="device" type="text" bind:value={deviceName} placeholder="My iPhone" maxlength="100" />
-		</div>
+				<div>
+					<label for="code">Setup code</label>
+					<input
+						id="code"
+						type="text"
+						value={code}
+						oninput={(e) => (code = e.currentTarget.value.toUpperCase())}
+						placeholder="ABCD-EFGH"
+						autocapitalize="characters"
+						autocomplete="one-time-code"
+						spellcheck="false"
+						class="code-input"
+						required
+					/>
+				</div>
+				<div>
+					<label for="device">Name this device</label>
+					<input id="device" type="text" bind:value={deviceName} placeholder="My iPhone" maxlength="100" />
+				</div>
 
-		<button
-			type="submit"
-			class="primary"
-			disabled={submitting || !supported || code.replace(/[^A-Za-z0-9]/g, '').length < 8}
-			style="width: 100%;"
-		>
-			{submitting ? 'Waiting for your device…' : 'Create passkey'}
-		</button>
-
-		<a href="/login" class="back-link">Already set up? Sign in</a>
-	</form>
+				<Button
+					type="submit"
+					variant="default"
+					class="wide"
+					disabled={submitting || !supported || code.replace(/[^A-Za-z0-9]/g, '').length < 8}
+				>
+					{submitting ? 'Waiting for your device…' : 'Create passkey'}
+				</Button>
+				<a href="/login" class="small-link">Already set up? Sign in</a>
+			</form>
+		</Window>
+	</div>
 </div>
 
 <style>
 	.login-wrap {
-		min-height: 100vh;
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		padding: 1rem;
+		min-height: calc(100dvh - 40px);
+		display: grid;
+		place-items: center;
+		padding: 24px 16px;
 	}
-	.login-card {
-		width: 100%;
-		max-width: 360px;
+	.login {
+		width: min(400px, 100%);
+	}
+	.body {
+		padding: 20px 22px 22px;
+		display: flex;
+		flex-direction: column;
+		gap: 14px;
+	}
+	p {
+		margin: 0;
+		font-size: 14px;
+	}
+	.problem::before {
+		content: '! ';
+		font-weight: 700;
 	}
 	.code-input {
-		font-family: ui-monospace, monospace;
 		letter-spacing: 0.15em;
 		text-transform: uppercase;
 	}
-	.back-link {
-		display: block;
-		margin-top: 0.9rem;
-		text-align: center;
-		font-size: 0.85rem;
-		color: var(--text-muted);
+	.body :global(.wide) {
+		width: 100%;
+	}
+	.small-link {
+		align-self: center;
+		font-size: 15px;
 	}
 </style>

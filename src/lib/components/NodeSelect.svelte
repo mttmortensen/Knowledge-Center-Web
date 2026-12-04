@@ -54,5 +54,5 @@
 	{/each}
 </select>
 {#if error}
-	<p class="muted">{error}</p>
+	<p class="problem">{error}</p>
 {/if}

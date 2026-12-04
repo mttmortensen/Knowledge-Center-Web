@@ -6,6 +6,7 @@
 	import { domainsApi } from '$lib/api/domains';
 	import { renderMarkdown } from '$lib/learn/render';
 	import type { Domain, KnowledgeNode, LogEntry } from '$lib/types/api';
+	import { Button, Dialog } from '$lib/wb';
 
 	// Turns one Learn entry into a Log under a knowledge node. The entry's
 	// markdown (minus its ?? / @answers marker) becomes the log content as-is;
@@ -23,7 +24,7 @@
 		oncreated: (entryId: number, log: LogEntry) => void;
 	} = $props();
 
-	let dialog = $state<HTMLDialogElement>();
+	let isOpen = $state(false);
 	let titleInput = $state<HTMLInputElement>();
 	let entryId = $state(0);
 	let content = $state('');
@@ -55,7 +56,7 @@
 		tagIds = [];
 		pickedNodeId = String(nodeId ?? 0);
 		error = '';
-		dialog?.showModal();
+		isOpen = true;
 		await tick();
 		titleInput?.focus();
 
@@ -71,7 +72,7 @@
 	}
 
 	function close() {
-		dialog?.close();
+		if (!saving) isOpen = false;
 	}
 
 	async function save(event: SubmitEvent) {
@@ -95,117 +96,115 @@
 				TagIds: tagIds
 			});
 			oncreated(entryId, log);
-			close();
+			isOpen = false;
 		} catch (err) {
 			error = err instanceof Error ? err.message : 'Failed to create log entry.';
 		} finally {
 			saving = false;
 		}
 	}
-
-	// Clicking the backdrop (the dialog element itself, outside the panel) closes it.
-	function onDialogClick(event: MouseEvent) {
-		if (event.target === dialog && !saving) close();
-	}
 </script>
 
-<dialog bind:this={dialog} onclick={onDialogClick} aria-labelledby="log-dialog-heading">
-	<form class="panel" onsubmit={save}>
-		<h2 id="log-dialog-heading">Save entry #{entryId} as a log</h2>
+<Dialog
+	open={isOpen}
+	title="Save entry #{entryId} as a log"
+	onclose={close}
+	width="620px"
+	keys={[{ key: 'Tab', display: 'Tab', label: 'Next field' }]}
+>
+	<form id="log-from-entry" class="form" onsubmit={save}>
+		<div class="grid">
+			<label for="lfe-title">Title</label>
+			<input id="lfe-title" type="text" maxlength="200" bind:this={titleInput} bind:value={title} />
 
-		{#if error}
-			<div class="error-banner">{error}</div>
-		{/if}
+			<label for="lfe-node">Knowledge node</label>
+			<div class="node">
+				<select id="lfe-node" bind:value={pickedNodeId}>
+					<option value="0">Pick a knowledge node…</option>
+					{#if nodeId !== null && nodes.length === 0}
+						<!-- Until the list loads, the session's node is the only choice. -->
+						<option value={String(nodeId)}>{nodeTitle ?? `Node ${nodeId}`}</option>
+					{/if}
+					{#each nodeGroups as group (group.label)}
+						<optgroup label={group.label}>
+							{#each group.nodes as node (node.Id)}
+								<option value={String(node.Id)}>{node.Title}{node.Id === nodeId ? ' (this session)' : ''}</option>
+							{/each}
+						</optgroup>
+					{/each}
+				</select>
+				<span class="hint">
+					{#if nodeId === null}
+						This session isn't linked to a knowledge node, so pick one for the log.
+					{:else if targetNodeId !== nodeId && targetNodeId}
+						Filed under a different node than the session's.
+					{:else}
+						Defaults to the node linked to this session · switch if needed
+					{/if}
+				</span>
+			</div>
 
-		<div class="field">
-			<label for="log-title">Title</label>
-			<input id="log-title" type="text" maxlength="200" bind:this={titleInput} bind:value={title} />
-		</div>
-
-		<div class="field">
-			<label for="log-node">Knowledge node</label>
-			<select id="log-node" bind:value={pickedNodeId}>
-				<option value="0">Pick a knowledge node…</option>
-				{#if nodeId !== null && nodes.length === 0}
-					<!-- Until the list loads, the session's node is the only choice. -->
-					<option value={String(nodeId)}>{nodeTitle ?? `Node ${nodeId}`}</option>
-				{/if}
-				{#each nodeGroups as group (group.label)}
-					<optgroup label={group.label}>
-						{#each group.nodes as node (node.Id)}
-							<option value={String(node.Id)}>{node.Title}{node.Id === nodeId ? ' (this session)' : ''}</option>
-						{/each}
-					</optgroup>
-				{/each}
-			</select>
-			{#if nodeId === null}
-				<p class="hint">This session isn't linked to a knowledge node, so pick one for the log.</p>
-			{:else if targetNodeId !== nodeId && targetNodeId}
-				<p class="hint">Filed under a different node than the session's.</p>
-			{/if}
-		</div>
-
-		<div class="field">
 			<span class="label">Tags</span>
-			{#key entryId}
-				<TagPicker bind:selectedIds={tagIds} />
-			{/key}
+			<div>{#key entryId}<TagPicker bind:selectedIds={tagIds} />{/key}</div>
 		</div>
 
-		<div class="field">
-			<span class="label">Content</span>
+		<div class="content">
+			<span class="section-cap">Content</span>
 			<div class="preview">{@html renderMarkdown(content)}</div>
 		</div>
 
-		<div class="actions">
-			<button type="button" onclick={close} disabled={saving}>Cancel</button>
-			<button type="submit" class="primary" disabled={saving}>
-				{saving ? 'Saving…' : 'Create log'}
-			</button>
-		</div>
+		{#if error}<p class="problem">{error}</p>{/if}
 	</form>
-</dialog>
+
+	{#snippet actions()}
+		<Button onclick={close} disabled={saving}>Cancel</Button>
+		<Button type="submit" form="log-from-entry" variant="default" disabled={saving}>{saving ? 'Saving…' : 'Save'}</Button>
+	{/snippet}
+</Dialog>
 
 <style>
-	dialog {
-		width: min(36rem, calc(100vw - 2rem));
-		max-height: calc(100vh - 2rem);
-		padding: 0;
-		background: var(--bg-elevated);
-		color: var(--text);
-		border: 1px solid var(--border);
-		border-radius: var(--radius);
+	.form {
+		display: flex;
+		flex-direction: column;
+		gap: 16px;
 	}
-	dialog::backdrop {
-		background: rgb(0 0 0 / 0.55);
+	.grid {
+		display: grid;
+		grid-template-columns: 140px minmax(0, 1fr);
+		gap: 14px;
+		align-items: center;
 	}
-	.panel {
-		padding: 1.1rem 1.25rem 1.25rem;
-	}
-	h2 {
-		margin: 0 0 0.9rem;
-		font-size: 1.1rem;
-	}
+	.grid label,
 	.label {
-		display: block;
-		margin-bottom: 0.35rem;
-		font-size: 0.85rem;
-		color: var(--text-muted);
+		margin: 0;
+		font-family: var(--font-ui);
+		font-size: 16px;
 	}
-	.hint {
-		margin: 0.3rem 0 0;
-		font-size: 0.8rem;
-		color: var(--text-muted);
+	.node {
+		display: flex;
+		flex-direction: column;
+		align-items: flex-start;
+		gap: 6px;
+	}
+	.node select {
+		width: auto;
+		min-width: 320px;
+		max-width: 100%;
+	}
+	.content {
+		display: flex;
+		flex-direction: column;
+		gap: 6px;
 	}
 	.preview {
-		max-height: 12rem;
+		max-height: 14rem;
 		overflow: auto;
-		padding: 0.5rem 0.7rem;
-		background: var(--bg);
-		border: 1px solid var(--border);
-		border-radius: 6px;
-		font-size: 0.85rem;
-		line-height: 1.5;
+		padding: 10px 14px;
+		border: var(--line);
+		background: var(--note);
+		font-family: var(--font-read);
+		font-size: 13px;
+		line-height: 1.6;
 		overflow-wrap: anywhere;
 	}
 	.preview :global(> :first-child) {
@@ -221,10 +220,14 @@
 	.preview :global(pre) {
 		overflow-x: auto;
 	}
-	.actions {
-		display: flex;
-		justify-content: flex-end;
-		gap: 0.5rem;
-		margin-top: 1rem;
+	@media (max-width: 560px) {
+		.grid {
+			grid-template-columns: 1fr;
+			gap: 6px;
+		}
+		.node select {
+			min-width: 0;
+			width: 100%;
+		}
 	}
 </style>

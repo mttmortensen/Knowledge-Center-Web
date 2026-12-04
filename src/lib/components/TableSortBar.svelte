@@ -22,6 +22,7 @@
 	</select>
 	<button
 		type="button"
+		class="small"
 		aria-label={sort.dir === 'asc' ? 'Sort descending' : 'Sort ascending'}
 		onclick={() => (sort = { key: sort.key, dir: sort.dir === 'asc' ? 'desc' : 'asc' })}
 	>
@@ -33,23 +34,19 @@
 	.sort-bar {
 		display: none;
 		align-items: center;
-		gap: 0.5rem;
-		margin-bottom: 0.6rem;
+		gap: 10px;
+		padding: 8px 14px;
+		border-bottom: var(--line);
+		background: var(--head);
 	}
 	.sort-bar-label {
-		font-size: 0.75rem;
-		font-weight: 600;
-		color: var(--text-muted);
+		font-family: var(--font-ui);
+		font-size: var(--text-label);
+		letter-spacing: 0.06em;
+		text-transform: uppercase;
 	}
 	.sort-bar select {
 		flex: 1;
-		padding: 0.35rem 0.5rem;
-		font-size: 0.85rem;
-	}
-	.sort-bar button {
-		padding: 0.35rem 0.6rem;
-		font-size: 0.75rem;
-		line-height: 1.4;
 	}
 
 	@container kc-table (max-width: 640px) {

@@ -1,92 +1,102 @@
+<!--
+	The "Details" block on a domain, node, log or action page: label / value pairs,
+	labels in the caps label style, values in Pixelify. `columns={2}` splits the
+	rows into two side-by-side lists (1st, 3rd… left; 2nd, 4th… right), which
+	fold back to one below 760px.
+
+	A row can be a link (`href`), a pill (`pill` with a variant or Pill status), or
+	a run of tag pills (`pills`). Rows with no value are left out.
+-->
 <script lang="ts" module>
 	export interface MetaRow {
 		label: string;
 		value?: string | null;
 		href?: string;
+		/** Draw the value as a pill: 'default' outline, or an action status. */
 		pill?: 'default' | 'open' | 'completed';
 		pills?: string[];
 	}
 </script>
 
 <script lang="ts">
+	import { Pill } from '$lib/wb';
+
 	let { rows, columns = 1 }: { rows: MetaRow[]; columns?: 1 | 2 } = $props();
 
 	const visible = $derived(
 		rows.filter((row) => (row.pills?.length ?? 0) > 0 || (row.value != null && row.value !== ''))
 	);
+	// Rows are listed in reading order, left then right: even rows go in the left
+	// list, odd rows in the right.
+	const halves = $derived(
+		columns === 2 ? [visible.filter((_, i) => i % 2 === 0), visible.filter((_, i) => i % 2 === 1)] : [visible]
+	);
 </script>
 
-<dl class="meta-grid" class:two-up={columns === 2}>
-	{#each visible as row (row.label)}
-		<dt>{row.label}</dt>
-		<dd>
-			{#if row.pills?.length}
-				<span class="pill-row">
-					{#each row.pills as pill (pill)}
-						<span class="tag-pill">{pill}</span>
-					{/each}
-				</span>
-			{:else if row.href}
-				<a href={row.href}>{row.value}</a>
-			{:else if row.pill}
-				<span
-					class="tag-pill"
-					class:open={row.pill === 'open'}
-					class:completed={row.pill === 'completed'}
-				>
-					{row.value}
-				</span>
-			{:else}
-				<span>{row.value}</span>
-			{/if}
-		</dd>
+<div class="meta" class:two-up={columns === 2}>
+	{#each halves as half, i (i)}
+		<dl>
+			{#each half as row (row.label)}
+				<div class="pair">
+					<dt class="cap">{row.label}</dt>
+					<dd>
+						{#if row.pills?.length}
+							<span class="pill-row">
+								{#each row.pills as pill (pill)}<Pill size="sm">{pill}</Pill>{/each}
+							</span>
+						{:else if row.href}
+							<a href={row.href}>{row.value}</a>
+						{:else if row.pill}
+							<Pill size="sm" status={row.pill === 'completed' ? 'closed' : row.pill === 'open' ? 'open' : undefined}
+								>{row.value}</Pill
+							>
+						{:else}
+							{row.value}
+						{/if}
+					</dd>
+				</div>
+			{/each}
+		</dl>
 	{/each}
-</dl>
+</div>
 
 <style>
-	.meta-grid {
+	.meta.two-up {
 		display: grid;
-		grid-template-columns: max-content minmax(0, 1fr);
-		gap: 0.55rem 1.25rem;
-		align-items: baseline;
-		margin: 0;
-	}
-	/* Two label/value pairs per row, so wide cards don't trail off into empty space. */
-	.meta-grid.two-up {
-		grid-template-columns: max-content minmax(0, 1fr) max-content minmax(0, 1fr);
-		column-gap: 2.5rem;
+		grid-template-columns: 1fr 1fr;
+		gap: 0 28px;
 	}
 	@media (max-width: 760px) {
-		.meta-grid.two-up {
-			grid-template-columns: max-content minmax(0, 1fr);
-			column-gap: 1.25rem;
+		.meta.two-up {
+			grid-template-columns: 1fr;
 		}
 	}
-	dt {
-		font-size: 0.75rem;
-		letter-spacing: 0.04em;
-		text-transform: uppercase;
-		color: var(--text-muted);
-		white-space: nowrap;
+	dl {
+		margin: 0;
+	}
+	.pair {
+		display: grid;
+		grid-template-columns: 150px minmax(0, 1fr);
+		gap: 10px;
+		align-items: baseline;
+		padding: 4px 0;
 	}
 	dd {
 		margin: 0;
 		min-width: 0;
+		font-family: var(--font-ui);
+		font-size: 16px;
 		overflow-wrap: anywhere;
 	}
 	.pill-row {
 		display: flex;
 		flex-wrap: wrap;
-		gap: 0.35rem;
+		gap: 6px;
 	}
 	@media (max-width: 520px) {
-		.meta-grid,
-		.meta-grid.two-up {
-			grid-template-columns: minmax(0, 1fr);
-			gap: 0.15rem;
-		}
-		dd:not(:last-child) {
-			margin-bottom: 0.6rem;
+		.pair {
+			grid-template-columns: 1fr;
+			gap: 0;
 		}
 	}
 </style>

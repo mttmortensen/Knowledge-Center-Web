@@ -1,7 +1,14 @@
+<!--
+	Plan a season (board "Season · Plan"): name, intention and planned dates in a
+	label grid. Saving creates the season as Planned and moves on to its lineup,
+	where you pick the Focus and Passive domains. "How seasons work" sits beside it.
+-->
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { seasonsApi } from '$lib/api/seasons';
 	import { auth } from '$lib/stores/auth.svelte';
+	import SeasonsHelp from '$lib/components/seasons/SeasonsHelp.svelte';
+	import { Button, Desk, Window, ask, useKeys } from '$lib/wb';
 
 	function isoDay(date: Date): string {
 		const pad = (n: number) => String(n).padStart(2, '0');
@@ -16,8 +23,16 @@
 	let saving = $state(false);
 	let error = $state('');
 
-	async function create(event: SubmitEvent) {
-		event.preventDefault();
+	const days = $derived(
+		Math.round((Date.parse(plannedEnd) - Date.parse(plannedStart)) / 86_400_000)
+	);
+
+	async function create(event?: SubmitEvent) {
+		event?.preventDefault();
+		if (!name.trim()) {
+			error = 'Give the season a name.';
+			return;
+		}
 		if (plannedEnd <= plannedStart) {
 			error = 'The planned end has to be after the start.';
 			return;
@@ -38,80 +53,131 @@
 			saving = false;
 		}
 	}
+
+	async function cancel() {
+		if (name.trim() || intention.trim()) {
+			const yes = await ask({
+				title: 'Discard this season?',
+				body: 'Nothing has been saved yet.',
+				confirm: 'Discard',
+				cancel: 'Keep planning',
+				danger: true
+			});
+			if (!yes) return;
+		}
+		goto('/seasons');
+	}
+
+	// Tab and Enter are the browser's own (Enter submits from a one-line field);
+	// they're listed so the footer says how the form works.
+	useKeys(() => [
+		{ key: 'Tab', label: 'Next field' },
+		{ key: 'Enter', label: 'Save' },
+		{ key: 'Esc', label: 'Cancel', run: cancel }
+	]);
 </script>
 
-<div class="container narrow">
-	<div class="breadcrumb"><a href="/seasons">Seasons</a> / New</div>
-	<h1>Plan a season</h1>
-	<p class="muted intro">
-		Name it and say what you want out of it. You'll pick the Focus and Passive domains next.
-	</p>
+<Desk>
+	<div class="desk-row">
+		<div class="desk-col" style="--basis:560px; --grow:1.4">
+			<Window title="Plan a season">
+				{#snippet status()}{days > 0 ? `${days} days planned` : 'Pick the dates'}{/snippet}
+				{#snippet statusEnd()}Step 1 of 2 · then the lineup{/snippet}
+				<form class="plan" onsubmit={create}>
+					<div class="grid">
+						<label for="season-name">Name</label>
+						<!-- svelte-ignore a11y_autofocus -->
+						<input
+							id="season-name"
+							type="text"
+							maxlength="100"
+							required
+							autofocus
+							placeholder="e.g. Winter: Machine Learning deep dive"
+							bind:value={name}
+						/>
 
-	{#if error}
-		<div class="error-banner">{error}</div>
-	{/if}
+						<label for="season-intention" class="top">Intention</label>
+						<textarea
+							id="season-intention"
+							rows="3"
+							placeholder="Optional. What would make this season feel worth it?"
+							bind:value={intention}
+						></textarea>
 
-	<form class="card" onsubmit={create}>
-		<div class="field">
-			<label for="season-name">Name</label>
-			<!-- svelte-ignore a11y_autofocus -->
-			<input
-				id="season-name"
-				type="text"
-				maxlength="100"
-				required
-				autofocus
-				placeholder="e.g. Winter: Machine Learning deep dive"
-				bind:value={name}
-			/>
+						<label for="season-start">Planned start</label>
+						<input id="season-start" class="date" type="date" required bind:value={plannedStart} />
+
+						<label for="season-end">Planned end</label>
+						<input id="season-end" class="date" type="date" required bind:value={plannedEnd} />
+					</div>
+
+					<p class="note">A season only ends when you end it; the planned end is a target.</p>
+
+					{#if error}<p class="problem">{error}</p>{/if}
+					{#if auth.isDemo}<p class="hint">Planning seasons is disabled in demo mode.</p>{/if}
+
+					<div class="actions">
+						<Button onclick={cancel}>Cancel</Button>
+						<Button type="submit" variant="default" disabled={saving || auth.isDemo}>
+							{saving ? 'Creating…' : 'Next: choose domains'}
+						</Button>
+					</div>
+				</form>
+			</Window>
 		</div>
-		<div class="field">
-			<label for="season-intention">Intention <span class="muted">(optional)</span></label>
-			<textarea
-				id="season-intention"
-				rows="3"
-				placeholder="What would make this season feel worth it?"
-				bind:value={intention}
-			></textarea>
+		<div class="desk-col" style="--basis:380px">
+			<SeasonsHelp />
 		</div>
-		<div class="dates">
-			<div class="field">
-				<label for="season-start">Planned start</label>
-				<input id="season-start" type="date" required bind:value={plannedStart} />
-			</div>
-			<div class="field">
-				<label for="season-end">Planned end</label>
-				<input id="season-end" type="date" required bind:value={plannedEnd} />
-			</div>
-		</div>
-		<p class="muted">A season only ends when you end it; the planned end is a target.</p>
-		<div class="row">
-			<button class="primary" type="submit" disabled={saving || auth.isDemo || !name.trim()}>
-				{saving ? 'Creating…' : 'Next: choose domains'}
-			</button>
-			<a href="/seasons"><button type="button">Cancel</button></a>
-		</div>
-		{#if auth.isDemo}
-			<p class="muted">Planning seasons is disabled in demo mode.</p>
-		{/if}
-	</form>
-</div>
+	</div>
+</Desk>
 
 <style>
-	.narrow {
-		max-width: 640px;
+	.plan {
+		padding: 20px 22px;
+		display: flex;
+		flex-direction: column;
+		gap: 16px;
 	}
-	.intro {
-		margin: 0 0 1rem;
-	}
-	.dates {
+	.grid {
 		display: grid;
-		grid-template-columns: repeat(2, minmax(0, 1fr));
-		gap: 0.75rem;
+		grid-template-columns: 130px minmax(0, 1fr);
+		gap: 14px;
+		align-items: center;
 	}
-	@media (max-width: 480px) {
-		.dates {
-			grid-template-columns: minmax(0, 1fr);
+	.grid label {
+		margin: 0;
+	}
+	.grid label.top {
+		align-self: start;
+		padding-top: 8px;
+	}
+	.date {
+		width: 180px;
+	}
+	.note {
+		margin: 0;
+		padding-top: 12px;
+		border-top: var(--line-dotted);
+		font-family: var(--font-read);
+		font-size: 13px;
+		line-height: var(--leading-read);
+	}
+	.actions {
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: flex-end;
+		gap: 14px;
+		padding-top: 16px;
+		border-top: var(--line);
+	}
+	@media (max-width: 560px) {
+		.grid {
+			grid-template-columns: 1fr;
+			gap: 6px;
+		}
+		.date {
+			width: 100%;
 		}
 	}
 </style>

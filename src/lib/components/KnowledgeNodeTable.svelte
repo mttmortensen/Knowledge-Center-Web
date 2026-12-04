@@ -57,6 +57,7 @@
 	import TableSortBar from './TableSortBar.svelte';
 	import { ariaSort } from '$lib/utils/tableSort';
 	import type { SvelteSet } from 'svelte/reactivity';
+	import { Pill } from '$lib/wb';
 
 	let {
 		nodes,
@@ -91,13 +92,10 @@
 	);
 </script>
 
-<!-- container-type here so the tables below switch to their card layout
-     on the width of their container, not the viewport — ActionTable also lives
-     in the dashboard's narrow sidebar card. -->
 <div class="table-wrap">
 	<TableSortBar columns={nodeSortColumns} bind:sort />
 
-	<table class="node-table">
+	<table class="kc-table">
 		<thead>
 			<tr>
 				{#if selected}
@@ -121,28 +119,28 @@
 				<th class="col-title" aria-sort={ariaSort(sort, 'title')}>
 					<SortHeader label="Title" sortKey="title" bind:sort />
 				</th>
-				<th class="col-type" aria-sort={ariaSort(sort, 'type')}>
+				<th class="fit" aria-sort={ariaSort(sort, 'type')}>
 					<SortHeader label="Type" sortKey="type" bind:sort />
 				</th>
-				<th class="col-count" aria-sort={ariaSort(sort, 'logs')}>
+				<th class="num" aria-sort={ariaSort(sort, 'logs')}>
 					<SortHeader label="Logs" sortKey="logs" dir="desc" align="right" bind:sort />
 				</th>
-				<th class="col-count" aria-sort={ariaSort(sort, 'actions')}>
+				<th class="num" aria-sort={ariaSort(sort, 'actions')}>
 					<SortHeader label="Actions" sortKey="actions" dir="desc" align="right" bind:sort />
 				</th>
-				<th class="col-count" aria-sort={ariaSort(sort, 'learn')}>
+				<th class="num" aria-sort={ariaSort(sort, 'learn')}>
 					<SortHeader label="Learn" sortKey="learn" dir="desc" align="right" bind:sort />
 				</th>
-				<th class="col-count" aria-sort={ariaSort(sort, 'tracking')}>
+				<th class="num" aria-sort={ariaSort(sort, 'tracking')}>
 					<SortHeader label="Tracking" sortKey="tracking" dir="desc" align="right" bind:sort />
 				</th>
-				<th class="col-confidence" aria-sort={ariaSort(sort, 'confidence')}>
+				<th class="fit" aria-sort={ariaSort(sort, 'confidence')}>
 					<SortHeader label="Confidence" sortKey="confidence" dir="desc" bind:sort />
 				</th>
-				<th class="col-status" aria-sort={ariaSort(sort, 'status')}>
+				<th class="fit" aria-sort={ariaSort(sort, 'status')}>
 					<SortHeader label="Status" sortKey="status" bind:sort />
 				</th>
-				<th class="col-date" aria-sort={ariaSort(sort, 'updated')}>
+				<th class="fit" aria-sort={ariaSort(sort, 'updated')}>
 					<SortHeader label="Updated" sortKey="updated" dir="desc" align="right" bind:sort />
 				</th>
 			</tr>
@@ -160,15 +158,15 @@
 							/>
 						</td>
 					{/if}
-					<td class="col-title">
+					<td class="col-title main">
 						<a href="/nodes/{node.Id}">{node.Title}</a>
 					</td>
-					<td class="col-type muted" data-label="Type">{node.NodeType}</td>
-					<td class="col-count muted" data-label="Logs">{logCounts.get(node.Id) ?? 0}</td>
-					<td class="col-count muted" data-label="Actions">{actionCounts.get(node.Id) ?? 0}</td>
-					<td class="col-count muted" data-label="Learn">{learnCounts.get(node.Id) ?? 0}</td>
+					<td class="fit" data-label="Type">{node.NodeType}</td>
+					<td class="num" data-label="Logs">{logCounts.get(node.Id) ?? 0}</td>
+					<td class="num" data-label="Actions">{actionCounts.get(node.Id) ?? 0}</td>
+					<td class="num" data-label="Learn">{learnCounts.get(node.Id) ?? 0}</td>
 					<td
-						class="col-count muted"
+						class="num"
 						data-label="Tracking"
 						title={tickTotals.get(node.Id)
 							? `${tickTotals.get(node.Id)!.count} timers · ${humanDuration(tickTotals.get(node.Id)!.seconds)}`
@@ -179,13 +177,11 @@
 							<small>· {tickTotals.get(node.Id)!.count}</small>
 						{:else}0{/if}
 					</td>
-					<td class="col-confidence muted" data-label="Confidence">{node.ConfidenceLevel}/5</td>
-					<td class="col-status" data-label="Status"
-						><span class="tag-pill" class:archived={node.IsArchived}
-							>{displayStatus(node, node.Status)}</span
-						></td
-					>
-					<td class="col-date muted" data-label="Updated"
+					<td class="fit" data-label="Confidence">{node.ConfidenceLevel}/5</td>
+					<td class="fit" data-label="Status">
+						<Pill size="sm" status={node.IsArchived ? 'archived' : node.Status}>{displayStatus(node, node.Status)}</Pill>
+					</td>
+					<td class="num" data-label="Updated"
 						>{new Date(node.LastUpdated).toLocaleDateString()}</td
 					>
 				</tr>
@@ -195,128 +191,13 @@
 </div>
 
 <style>
-	.table-wrap {
-		container: kc-table / inline-size;
-	}
-	.node-table {
-		width: 100%;
-		border-collapse: collapse;
-	}
-	.node-table th {
-		text-align: left;
-		font-size: 0.8rem;
-		color: var(--text-muted);
-		font-weight: 600;
-		/* No padding: the SortHeader button inside fills the cell and carries it. */
-		padding: 0;
-		border-bottom: 1px solid var(--border);
-	}
-	.node-table td {
-		padding: 0.5rem 0.75rem;
-		border-bottom: 1px solid var(--border);
-		vertical-align: middle;
-	}
-	.col-select {
-		width: 2.25rem;
-		padding-left: 0.5rem !important;
-		padding-right: 0 !important;
-		text-align: center;
-	}
-	th.col-select {
-		padding: 0 0 0 0.5rem;
-	}
-	.col-select input {
-		width: auto;
-		margin: 0;
-		cursor: pointer;
-	}
-	.node-table tbody tr {
-		cursor: pointer;
-	}
-	.node-table tbody tr:hover {
-		background: var(--bg-hover);
-	}
 	.col-title {
-		width: 40%;
 		max-width: 0;
+		width: 40%;
 	}
-	.col-title a {
-		display: block;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-		color: var(--text);
-	}
-	.col-title a:hover {
-		text-decoration: none;
-	}
-	.col-type {
-		width: 20%;
-	}
-	.col-count {
-		width: 1%;
-		white-space: nowrap;
-		text-align: right;
-	}
-	.col-confidence {
-		width: 1%;
-		white-space: nowrap;
-	}
-	.col-status {
-		width: 1%;
-		white-space: nowrap;
-	}
-	.col-date {
-		width: 1%;
-		white-space: nowrap;
-		text-align: right;
-	}
-
 	@container kc-table (max-width: 640px) {
-		.node-table thead {
-			display: none;
-		}
-		.node-table,
-		.node-table tbody,
-		.node-table tr,
-		.node-table td {
-			display: block;
-			width: 100%;
-		}
-		.node-table tr {
-			border: 1px solid var(--border);
-			border-radius: var(--radius);
-			padding: 0.75rem 0.85rem;
-			margin-bottom: 0.6rem;
-		}
-		.node-table td {
-			border-bottom: none;
-			padding: 0.3rem 0;
-		}
 		.col-title {
 			max-width: none;
-			padding-bottom: 0.5rem !important;
-			border-bottom: 1px solid var(--border) !important;
-			margin-bottom: 0.35rem;
-		}
-		.col-title a {
-			white-space: normal;
-			overflow: visible;
-			font-weight: 600;
-		}
-		.node-table td:not(.col-title) {
-			display: flex;
-			align-items: center;
-			justify-content: space-between;
-			text-align: left;
-			gap: 0.75rem;
-		}
-		.node-table td::before {
-			content: attr(data-label);
-			font-size: 0.75rem;
-			color: var(--text-muted);
-			font-weight: 600;
-			flex-shrink: 0;
 		}
 	}
 </style>

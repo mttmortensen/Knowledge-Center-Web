@@ -7,6 +7,7 @@
 	import { renderMarkdown } from '$lib/learn/render';
 	import LogFromEntryDialog from './LogFromEntryDialog.svelte';
 	import type { LearnEntry, LogEntry } from '$lib/types/api';
+	import { useKeys, type KeyBinding } from '$lib/wb';
 
 	// One continuous sheet: entries render as formatted markdown, clicking one
 	// swaps it for a raw-markdown textarea, clicking the gap between entries (or
@@ -19,7 +20,8 @@
 		openOnly = $bindable(false),
 		readonly = false,
 		nodeId = null,
-		nodeTitle = null
+		nodeTitle = null,
+		keys = []
 	}: {
 		sessionId: number;
 		entries: LearnEntry[];
@@ -28,6 +30,8 @@
 		/** The session's knowledge node, where "log" files an entry by default. */
 		nodeId?: number | null;
 		nodeTitle?: string | null;
+		/** The page's own keys: this sheet's key scope replaces the page's while mounted. */
+		keys?: KeyBinding[];
 	} = $props();
 
 	type Editing = { kind: 'entry'; id: number } | { kind: 'new'; beforeId: number | null };
@@ -256,6 +260,20 @@
 	}
 
 	function onEditorKey(event: KeyboardEvent) {
+		// While suggestions show, ↑↓ pick one and Enter inserts it (instead of a new line).
+		if (suggestions.length && !event.shiftKey) {
+			if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+				event.preventDefault();
+				const step = event.key === 'ArrowDown' ? 1 : -1;
+				pick = (pick + step + suggestions.length) % suggestions.length;
+				return;
+			}
+			if (event.key === 'Enter') {
+				event.preventDefault();
+				pickSuggestion(suggestions[pick].EntryId);
+				return;
+			}
+		}
 		if (event.key === 'Escape') {
 			event.preventDefault();
 			(event.currentTarget as HTMLTextAreaElement).blur();
@@ -292,6 +310,13 @@
 				return openA - openB || b.EntryId - a.EntryId;
 			})
 			.slice(0, 6);
+	});
+
+	/** The highlighted suggestion; a new list starts at the top. */
+	let pick = $state(0);
+	$effect(() => {
+		suggestions;
+		pick = 0;
 	});
 
 	function pickSuggestion(entryId: number) {
@@ -386,6 +411,24 @@
 		}
 	}
 
+	/* ===================== FOOTER ===================== */
+
+	// The textarea handles its own keys (Esc saves, ↑↓ ⏎ pick); these chips only
+	// say so. Reading, the page's keys apply.
+	useKeys(() =>
+		editing
+			? [
+					{ key: 'Esc', label: 'Save' },
+					...(suggestions.length
+						? [
+								{ key: 'ArrowDown', display: '↑↓', label: 'Pick suggestion' },
+								{ key: 'Enter', label: 'Insert reference' }
+							]
+						: [])
+				]
+			: [...(readonly ? [] : [{ key: 'Click', display: 'Click', label: 'Edit entry' }]), ...keys]
+	);
+
 	/* ===================== MARGIN ===================== */
 
 	export async function jump(entryId: number) {
@@ -438,12 +481,16 @@
 			placeholder="Markdown. ?? asks a question, @answers(id) follows up."
 		></textarea>
 		{#if suggestions.length}
-			<ul class="suggestions">
-				{#each suggestions as q (q.EntryId)}
+			<ul class="suggestions" aria-label="Questions to answer">
+				<li class="sugg-head" aria-hidden="true">Questions</li>
+				{#each suggestions as q, i (q.EntryId)}
 					<li>
 						<!-- mousedown + preventDefault keeps the textarea focused (no blur/commit). -->
 						<button
 							type="button"
+							class:on={i === pick}
+							tabindex="-1"
+							onmouseenter={() => (pick = i)}
 							onmousedown={(e) => {
 								e.preventDefault();
 								pickSuggestion(q.EntryId);
@@ -466,7 +513,7 @@
 
 {#snippet draftRow(key: string)}
 	<div class="entry editing">
-		<div class="gutter"><span class="time">new</span></div>
+		<div class="gutter"><span class="editing-label">editing</span><span class="time">new entry</span></div>
 		<div class="body">{@render editor(key)}</div>
 	</div>
 {/snippet}
@@ -518,6 +565,7 @@
 			onkeydown={(e) => onRowKey(e, entry)}
 		>
 			<div class="gutter">
+				{#if editKey === key}<span class="editing-label">editing</span>{/if}
 				{#if !prev || dayKey(prev.CreatedAt) !== dayKey(entry.CreatedAt)}
 					<span class="date">{shortDate(entry.CreatedAt)}</span>
 				{/if}
@@ -528,7 +576,7 @@
 				{#if entry.EntryId > 0}
 					{#if entry.LogId}
 						<a class="tag log-link" href="/logs/{entry.LogId}" title="Saved as log #{entry.LogId}">
-							<input type="checkbox" checked disabled aria-hidden="true" />log
+							log
 						</a>
 					{:else if !readonly}
 						<label class="tag log-toggle" title="Save this entry as a log">
@@ -599,56 +647,68 @@
 {/if}
 
 <style>
+	/* The sheet sits edge to edge in its window, under the session header. Rows
+	   are dotted-ruled; the gutter is the pixel face, entries the reading face. */
 	.sheet {
-		--gutter: 50px;
-		background: var(--bg-elevated);
-		border: 1px solid var(--border);
-		border-radius: var(--radius);
-		padding: 0.75rem 0.75rem 0;
+		--gutter: 132px;
+		padding: 0 28px;
 		min-height: 60vh;
 		display: flex;
 		flex-direction: column;
 	}
 	.sheet.readonly {
-		padding-bottom: 0.75rem;
+		padding-bottom: 18px;
 	}
 
 	/* === rows === */
 	.entry {
 		display: grid;
 		grid-template-columns: var(--gutter) minmax(0, 1fr);
-		gap: 0.75rem;
-		padding: 0.3rem 0.5rem;
-		border-radius: 6px;
+		gap: 18px;
+		padding: 12px 0;
+		border-top: var(--line-w) dotted var(--desk-dot);
 		outline: none;
-		transition: background-color 0.4s;
 	}
 	.sheet:not(.readonly) .entry {
 		cursor: text;
 	}
 	.entry:focus-visible {
-		box-shadow: inset 0 0 0 1px var(--accent);
+		outline: var(--line-dotted);
+		outline-offset: 2px;
 	}
 	@media (hover: hover) {
-		.entry:hover {
-			background: var(--bg-hover);
+		.sheet:not(.readonly) .entry:hover {
+			background: var(--head);
 		}
 	}
+	/* The entry being written: a solid rule above it, no hover tint. */
 	.entry.editing,
 	.entry.editing:hover {
 		background: transparent;
+		border-top: var(--line);
 	}
 	.entry.pending {
 		opacity: 0.6;
 	}
+	/* Jumping to an entry blinks it inverted twice, then lets go. */
 	.entry.flash {
-		animation: flash 1.6s ease-out;
+		animation: flash calc(var(--t-open) * 4) steps(1);
+	}
+	/* While it's inverted, code chips swap their tint for an outline so they stay readable. */
+	.entry.flash .md :global(code) {
+		background: none;
+		outline: 1px solid currentColor;
 	}
 	@keyframes flash {
 		0%,
-		30% {
-			background: color-mix(in srgb, var(--accent) 22%, transparent);
+		25%,
+		50% {
+			background: var(--sel-bg);
+			color: var(--sel-fg);
 		}
+		12%,
+		37%,
+		75%,
 		100% {
 			background: transparent;
 		}
@@ -657,27 +717,36 @@
 	/* === insert zones === */
 	.gap {
 		height: 8px;
-		margin: 0 0.5rem;
+		margin: -4px 0;
+		position: relative;
+		z-index: 1;
 		cursor: text;
-		border-radius: 4px;
 		outline: none;
 	}
 	@media (hover: hover) {
 		.gap:hover {
-			background: var(--bg-hover);
+			background: repeating-linear-gradient(90deg, var(--ink) 0 4px, transparent 4px 8px) center / 100% 2px
+				no-repeat;
 		}
 	}
 	@media (pointer: coarse) {
 		.gap {
 			height: 16px;
+			margin: -8px 0;
 		}
 	}
 	.tail {
 		flex: 1;
 		min-height: 30vh;
 		cursor: text;
-		padding: 0.5rem 0.5rem 0.5rem calc(var(--gutter) + 1.25rem);
+		padding: 18px 0 6px;
+		border-top: var(--line-w) dotted var(--desk-dot);
+		font-family: var(--font-ui);
+		font-size: 14px;
 		outline: none;
+	}
+	.faint-text {
+		color: var(--muted);
 	}
 
 	/* === gutter === */
@@ -685,21 +754,24 @@
 		display: flex;
 		flex-direction: column;
 		align-items: flex-start;
-		gap: 0.15rem;
-		padding-top: 0.2rem;
-		font-size: 0.7rem;
-		line-height: 1.3;
-		color: var(--text-muted);
+		gap: 2px;
+		font-family: var(--font-ui);
+		font-size: 14px;
+		line-height: 1.5;
 		user-select: none;
 	}
 	.date {
-		font-weight: 600;
-		color: var(--text);
+		font-size: 16px;
+		font-weight: 700;
+	}
+	/* Alarm here marks the entry being written and an open question. */
+	.editing-label,
+	.tag.warn {
+		color: var(--alarm);
+		font-weight: 700;
 	}
 	.tag {
 		all: unset;
-		font-size: 0.68rem;
-		color: var(--accent);
 		cursor: pointer;
 		white-space: nowrap;
 	}
@@ -707,102 +779,58 @@
 		text-decoration: underline;
 	}
 	.tag:focus-visible {
-		outline: 1px solid var(--accent);
+		outline: var(--line-dotted);
 	}
-	.tag.warn {
-		color: var(--warning);
+	.tag.warn,
+	.tag.faint {
 		cursor: default;
 		text-decoration: none;
 	}
 	.tag.faint {
-		color: var(--text-muted);
-		cursor: default;
-		text-decoration: none;
+		color: var(--ash);
 	}
-	.log-toggle,
-	.log-link {
+	.log-toggle {
 		display: inline-flex;
 		align-items: center;
-		gap: 0.2rem;
-		color: var(--text-muted);
+		gap: 6px;
 	}
-	.log-link {
-		color: var(--success);
-	}
-	/* Quiet until the row is hovered, so it doesn't compete with the entry. */
-	.log-toggle {
-		opacity: 0.55;
-		transition: opacity 0.15s;
-	}
-	.entry:hover .log-toggle,
-	.entry:focus-within .log-toggle {
-		opacity: 1;
-	}
-	@media (hover: none) {
+	/* Quiet until the row is pointed at, so it doesn't compete with the entry. */
+	@media (hover: hover) {
 		.log-toggle {
-			opacity: 0.8;
-		}
-	}
-	.log-toggle input,
-	.log-link input {
-		appearance: none;
-		flex-shrink: 0;
-		width: 0.7rem;
-		height: 0.7rem;
-		margin: 0;
-		background: transparent;
-		border: 1px solid var(--border);
-		border-radius: 3px;
-		cursor: inherit;
-	}
-	.log-toggle:hover input {
-		border-color: var(--text-muted);
-	}
-	.log-toggle input:focus-visible {
-		outline: 1px solid var(--accent);
-		outline-offset: 1px;
-	}
-	/* Checkmark stroke is --success; a data URI can't read the variable. */
-	.log-link input {
-		pointer-events: none;
-		border-color: color-mix(in srgb, var(--success) 60%, transparent);
-		background: color-mix(in srgb, var(--success) 15%, transparent)
-			url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 6.2l2.3 2.3 4.7-4.9' fill='none' stroke='%237ec699' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
-			center / 100% no-repeat;
-	}
-	.ref {
-		font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-		font-size: 0.65rem;
-		color: var(--text-muted);
-		opacity: 0;
-		transition: opacity 0.15s;
-	}
-	.entry:hover .ref,
-	.entry.editing .ref,
-	.entry:focus-visible .ref {
-		opacity: 0.7;
-	}
-	@media (hover: none) {
-		.ref {
 			opacity: 0.5;
 		}
+		.entry:hover .log-toggle,
+		.entry:focus-within .log-toggle {
+			opacity: 1;
+		}
+	}
+	.log-toggle input {
+		width: 14px;
+		height: 14px;
+		margin: 0;
+	}
+	.log-link {
+		text-decoration: underline;
+	}
+	.ref {
+		color: var(--muted);
 	}
 
 	/* === body === */
 	.body {
 		min-width: 0;
-		line-height: 1.6;
 		overflow-wrap: anywhere;
 	}
-	.faint-text {
-		color: var(--text-muted);
-		font-size: 0.9rem;
-	}
 	.empty {
-		padding: 1.5rem 0.5rem;
-		text-align: center;
+		margin: 0;
+		padding: 22px 0;
+		font-family: var(--font-ui);
 	}
-
+	.md {
+		font-family: var(--font-read);
+		font-size: 14px;
+		line-height: 1.65;
+	}
 	.md :global(> :first-child) {
 		margin-top: 0;
 	}
@@ -816,17 +844,18 @@
 	.md :global(h2),
 	.md :global(h3),
 	.md :global(h4) {
-		margin: 0.4rem 0 0.4rem;
-		line-height: 1.3;
+		margin: 0 0 6px;
+		font-family: var(--font-ui);
+		line-height: 1.2;
 	}
 	.md :global(h1) {
-		font-size: 1.4rem;
+		font-size: 26px;
 	}
 	.md :global(h2) {
-		font-size: 1.2rem;
+		font-size: 24px;
 	}
 	.md :global(h3) {
-		font-size: 1.05rem;
+		font-size: 19px;
 	}
 	.md :global(ul),
 	.md :global(ol) {
@@ -835,59 +864,60 @@
 	}
 	.md :global(blockquote) {
 		margin: 0 0 0.6rem;
-		padding-left: 0.8rem;
-		border-left: 3px solid var(--border);
-		color: var(--text-muted);
+		padding: 6px 12px;
+		border: var(--line);
+		border-left-width: 8px;
+		background: var(--note);
 	}
 	.md :global(code) {
-		font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-		font-size: 0.85em;
-		background: var(--bg-hover);
-		border: 1px solid var(--border);
-		border-radius: 4px;
-		padding: 0.05rem 0.3rem;
+		padding: 0 4px;
+		background: var(--ash-soft);
+		font-family: var(--font-code);
+		font-size: 0.95em;
 	}
 	.md :global(pre) {
 		margin: 0 0 0.6rem;
-		background: var(--bg);
-		border: 1px solid var(--border);
-		border-radius: 6px;
-		padding: 0.7rem 0.85rem;
+		padding: 10px 14px;
+		border: var(--line);
+		background: var(--note);
+		font-size: 13px;
+		line-height: 1.6;
 		overflow-x: auto;
 	}
 	.md :global(pre code) {
-		background: none;
-		border: none;
 		padding: 0;
-		font-size: 0.85rem;
+		background: none;
 	}
 	.md :global(table) {
-		border-collapse: collapse;
-		margin: 0 0 0.6rem;
 		display: block;
+		margin: 0 0 0.6rem;
+		border-collapse: collapse;
 		overflow-x: auto;
 	}
 	.md :global(th),
 	.md :global(td) {
-		border: 1px solid var(--border);
-		padding: 0.25rem 0.5rem;
+		padding: 4px 8px;
+		border: var(--line);
+	}
+	.md :global(th) {
+		background: var(--head);
+		font-family: var(--font-ui);
 	}
 	.md :global(.learn-figure) {
 		display: block;
-		margin: 0.2rem 0 0.6rem;
+		margin: 2px 0 0.6rem;
 	}
 	.md :global(.learn-figure img) {
 		display: block;
 		max-width: 100%;
 		max-height: 70vh;
-		border-radius: 6px;
-		border: 1px solid var(--border);
+		border: var(--line);
 	}
 	.md :global(.learn-caption) {
 		display: block;
-		margin-top: 0.3rem;
-		font-size: 0.8rem;
-		color: var(--text-muted);
+		margin-top: 4px;
+		font-family: var(--font-ui);
+		font-size: 14px;
 		text-align: center;
 	}
 	.md.question {
@@ -898,81 +928,98 @@
 	.source {
 		display: block;
 		width: 100%;
-		min-height: 1.6em;
+		min-height: 64px;
 		resize: none;
 		overflow: hidden;
-		background: transparent;
-		border: none;
-		border-left: 2px solid var(--accent);
-		border-radius: 0;
-		padding: 0 0 0 0.6rem;
-		margin-left: calc(-0.6rem - 2px);
-		font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-		font-size: 0.88rem;
+		font-family: var(--font-read);
+		font-size: 14px;
 		line-height: 1.6;
 	}
-	.source:focus {
-		outline: none;
-	}
 	.stranded {
-		margin: 0 0 0.5rem;
-		padding: 0.5rem 0.75rem;
-		border: 1px solid var(--danger);
-		border-radius: 6px;
-		color: var(--danger);
-		font-size: 0.85rem;
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 6px 12px;
+		margin: 12px 0;
+		padding: 6px 12px;
+		border: var(--line-w) dashed var(--rule);
+		font-family: var(--font-ui);
+		font-size: 15px;
+	}
+	.stranded::before {
+		content: '!';
+		font-weight: 700;
 	}
 	.stranded .tag {
-		margin-left: 0.5rem;
-		font-size: 0.85rem;
+		text-decoration: underline;
 	}
 	.row-error {
-		margin: 0.35rem 0 0;
-		color: var(--danger);
-		font-size: 0.8rem;
+		margin: 6px 0 0;
+		font-family: var(--font-ui);
+		font-size: 15px;
 	}
+	.row-error::before {
+		content: '! ';
+		font-weight: 700;
+	}
+	/* @answers( suggestions: a small menu under the field; ↑↓ moves the inverted row. */
 	.suggestions {
 		list-style: none;
-		margin: 0.35rem 0 0;
-		padding: 0.25rem;
-		background: var(--bg);
-		border: 1px solid var(--border);
-		border-radius: 6px;
-		max-width: 32rem;
+		margin: 6px 0 0;
+		padding: 0;
+		max-width: 520px;
+		border: var(--line);
+		background: var(--paper);
+		box-shadow: var(--shadow-menu);
+	}
+	.sugg-head {
+		padding: 4px 10px;
+		background: var(--head);
+		border-bottom: var(--line);
+		font-family: var(--font-ui);
+		font-size: 12px;
+		letter-spacing: 0.06em;
+		text-transform: uppercase;
 	}
 	.suggestions button {
 		all: unset;
 		box-sizing: border-box;
 		display: flex;
-		gap: 0.5rem;
+		gap: 8px;
 		width: 100%;
-		padding: 0.3rem 0.45rem;
-		border-radius: 4px;
-		font-size: 0.85rem;
+		padding: 8px 10px;
+		font-family: var(--font-read);
+		font-size: 13px;
+		line-height: 1.5;
 		cursor: pointer;
 		overflow: hidden;
 		white-space: nowrap;
 		text-overflow: ellipsis;
 	}
-	.suggestions button:hover {
-		background: var(--bg-hover);
+	.suggestions button.on {
+		background: var(--sel-bg);
+		color: var(--sel-fg);
 	}
 	.suggestions .ref {
-		opacity: 1;
+		color: inherit;
 	}
 	.suggestions .open {
-		color: var(--warning);
+		font-weight: 700;
 	}
 
+	@media (prefers-reduced-motion: reduce) {
+		.entry.flash {
+			animation: none;
+			outline: var(--line);
+		}
+	}
 	@media (max-width: 640px) {
 		.sheet {
-			--gutter: 42px;
-			padding: 0.5rem 0.25rem 0;
-			margin: 0 -0.35rem;
+			--gutter: 64px;
+			padding: 0 14px;
 		}
 		.entry {
-			gap: 0.55rem;
-			padding: 0.3rem 0.4rem;
+			gap: 10px;
 		}
 	}
 </style>

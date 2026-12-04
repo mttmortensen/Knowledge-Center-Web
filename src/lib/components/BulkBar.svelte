@@ -66,42 +66,56 @@
 {/if}
 
 <style>
+	/* Inverted strip that sticks under the menu bar while rows are checked. */
 	.bulk-bar {
 		position: sticky;
-		top: 0.5rem;
+		top: 36px;
 		z-index: 5;
 		display: flex;
 		align-items: center;
 		flex-wrap: wrap;
-		gap: 0.5rem 0.9rem;
-		margin-bottom: 1rem;
-		padding: 0.55rem 0.8rem;
-		background: var(--bg-elevated);
-		border: 1px solid var(--accent);
-		border-radius: var(--radius);
-		box-shadow: 0 4px 16px rgb(0 0 0 / 0.25);
+		gap: 8px 16px;
+		padding: 8px 14px;
+		background: var(--sel-bg);
+		color: var(--sel-fg);
+		border-bottom: var(--line);
+		font-family: var(--font-ui);
 	}
 	.count {
-		font-weight: 600;
+		font-weight: 700;
 	}
 	.actions {
 		display: flex;
 		flex-wrap: wrap;
-		gap: 0.4rem;
+		gap: 8px;
 		margin-left: auto;
 	}
 	.actions :global(button),
 	.actions :global(select) {
-		padding: 0.3rem 0.7rem;
-		font-size: 0.85rem;
 		width: auto;
 	}
+	.actions :global(button) {
+		padding: 1px 12px;
+		font-size: 15px;
+	}
+	.actions :global(select) {
+		padding-top: 2px;
+		padding-bottom: 2px;
+		font-size: 15px;
+	}
 	button.link {
-		background: none;
-		border: 0;
 		padding: 0;
-		color: var(--accent);
-		font-size: 0.85rem;
-		cursor: pointer;
+		border: 0;
+		border-radius: 0;
+		background: none;
+		box-shadow: none;
+		color: inherit;
+		font-size: 15px;
+		font-weight: 400;
+		text-decoration: underline;
+	}
+	button.link:hover:not(:disabled) {
+		background: none;
+		color: inherit;
 	}
 </style>

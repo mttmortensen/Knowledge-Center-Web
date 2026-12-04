@@ -5,9 +5,10 @@
 	import { currentSeason } from '$lib/stores/season.svelte';
 	import { formatRange } from '$lib/seasons/stats';
 	import type { Season } from '$lib/types/api';
+	import { Button } from '$lib/wb';
 
-	// The dashboard's season card when none is active: offers the next planned
-	// season, or planning one when there isn't any.
+	// The season section of the dashboard's Now window when none is active:
+	// offers the next planned season, or planning one when there isn't any.
 
 	let next = $state<Season | null>(null);
 	let starting = $state(false);
@@ -36,40 +37,30 @@
 	}
 </script>
 
-<div class="card no-season">
-	<div class="row-between">
-		<h2>No season running</h2>
-		<a href="/seasons">Seasons</a>
-	</div>
+<div class="no-season">
+	<div class="cap">No season running</div>
 
 	{#if next}
-		<p class="muted">
-			Next up: <a href="/seasons/{next.SeasonId}">{next.Name}</a>, planned {formatRange(next)}.
-		</p>
+		<p>Next up: <a href="/seasons/{next.SeasonId}">{next.Name}</a>, planned {formatRange(next)}.</p>
 	{:else}
-		<p class="muted">Pick one or two domains to focus on for the next few weeks.</p>
+		<p>Pick one or two domains to focus on for the next few weeks.</p>
 	{/if}
 
-	{#if error}
-		<div class="error-banner">{error}</div>
-	{/if}
+	{#if error}<p class="error">{error}</p>{/if}
 
-	<div class="row">
+	<div class="actions">
 		{#if next}
-			<button
-				class="primary"
+			<Button
+				variant="default"
 				onclick={start}
 				disabled={auth.isDemo || starting || next.FocusCount === 0}
 				title={next.FocusCount === 0 ? 'Add a Focus domain before starting' : undefined}
 			>
 				{starting ? 'Starting…' : 'Start it'}
-			</button>
+			</Button>
 		{/if}
-		{#if auth.isDemo}
-			<button class:primary={!next} disabled>Plan a season</button>
-		{:else}
-			<a href="/seasons/new"><button class:primary={!next}>Plan a season</button></a>
-		{/if}
+		<Button variant={next ? 'normal' : 'default'} href="/seasons/new" disabled={auth.isDemo}>Plan a season</Button>
+		<a class="all" href="/seasons">All seasons</a>
 	</div>
 </div>
 
@@ -77,20 +68,24 @@
 	.no-season {
 		display: flex;
 		flex-direction: column;
-		gap: 0.6rem;
-		margin-bottom: 0;
-		border-style: dashed;
-	}
-	h2 {
-		margin: 0;
+		gap: 8px;
 	}
 	p {
 		margin: 0;
+		font-size: 14px;
 	}
-	.error-banner {
-		margin: 0;
+	.error::before {
+		content: '! ';
+		font-weight: 700;
 	}
-	a:hover button {
-		text-decoration: none;
+	.actions {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 12px;
+	}
+	.all {
+		margin-left: auto;
+		font-size: 15px;
 	}
 </style>

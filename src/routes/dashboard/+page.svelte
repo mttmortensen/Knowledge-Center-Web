@@ -1,284 +1,227 @@
+<!--
+	Dashboard (board "Home 2 · Dashboard with season + timer").
+
+	This page only loads data and lays windows out on the desk; each window is a
+	small presentational component in $lib/components/dashboard. Every load is
+	independent, so one failing source leaves the rest of the dashboard working.
+
+	  Row 1  Now (timer + season)        | Needs attention, Streaks
+	  Row 2  This season · where the work went
+	  Row 3  Activity, Ticks by node     | Recent actions, Library
+-->
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { goto } from '$app/navigation';
 	import { statsApi } from '$lib/api/stats';
 	import { actionsApi } from '$lib/api/actions';
-	import type { Stats, RecentAction } from '$lib/types/api';
-	import ContributionCalendar from '$lib/components/ContributionCalendar.svelte';
-	import StreakStat from '$lib/components/StreakStat.svelte';
-	import TickDotChart from '$lib/components/tracking/TickDotChart.svelte';
-	import ActionTable from '$lib/components/ActionTable.svelte';
-	import SeasonStrip from '$lib/components/seasons/SeasonStrip.svelte';
-	import NoSeasonCard from '$lib/components/seasons/NoSeasonCard.svelte';
-	import { currentSeason } from '$lib/stores/season.svelte';
+	import { learnApi } from '$lib/api/learn';
+	import { domainsApi } from '$lib/api/domains';
 	import { trackingApi } from '$lib/api/tracking';
-	import { dayStreaks, formatMinutes, formatSeconds, todayKey } from '$lib/tracking/format';
-	import type { CtpDayCount, TrackingCheckIn, TrackingSession } from '$lib/types/api';
+	import { currentSeason } from '$lib/stores/season.svelte';
+	import { auth } from '$lib/stores/auth.svelte';
+	import { timer } from '$lib/stores/timer.svelte';
+	import { dayStreaks, formatMinutes } from '$lib/tracking/format';
+	import type {
+		ActionItem,
+		Domain,
+		LearnOpenQuestion,
+		LearnSession,
+		RecentAction,
+		Stats,
+		TrackingCheckIn,
+		TrackingSession
+	} from '$lib/types/api';
+	import { Desk, Row, Table, Window, useKeys } from '$lib/wb';
+	import NowWindow from '$lib/components/dashboard/NowWindow.svelte';
+	import NeedsAttention from '$lib/components/dashboard/NeedsAttention.svelte';
+	import StreaksWindow from '$lib/components/dashboard/StreaksWindow.svelte';
+	import SeasonWork from '$lib/components/dashboard/SeasonWork.svelte';
+	import ActivityYear from '$lib/components/dashboard/ActivityYear.svelte';
+	import TickDotChart from '$lib/components/tracking/TickDotChart.svelte';
 
 	let stats = $state<Stats | null>(null);
-	let loading = $state(true);
-	let error = $state('');
-
+	let statsError = $state('');
 	let recentActions = $state<RecentAction[]>([]);
-	let recentActionsLoading = $state(true);
-	let recentActionsError = $state('');
+	let recentLoading = $state(true);
+	let openActions = $state<ActionItem[]>([]);
+	let questions = $state<LearnOpenQuestion[]>([]);
+	let sessions = $state<LearnSession[]>([]);
+	let attentionLoading = $state(true);
+	let domains = $state<Domain[]>([]);
+	// Tracking isn't in /stats, so the dashboard works it out from the timers and Ticks.
+	let timers = $state<TrackingSession[]>([]);
+	let ticks = $state<TrackingCheckIn[]>([]);
+	let selectedAction = $state(-1);
 
-	async function load() {
-		loading = true;
-		error = '';
+	/** Runs a load; a failure leaves that window empty instead of breaking the page. */
+	async function attempt<T>(load: () => Promise<T>, onError?: (message: string) => void): Promise<T | null> {
 		try {
-			stats = await statsApi.get();
+			return await load();
 		} catch (err) {
-			error = err instanceof Error ? err.message : 'Failed to load dashboard stats.';
-		} finally {
-			loading = false;
-		}
-	}
-
-	async function loadRecentActions() {
-		recentActionsLoading = true;
-		recentActionsError = '';
-		try {
-			recentActions = await actionsApi.getRecent();
-		} catch (err) {
-			recentActionsError = err instanceof Error ? err.message : 'Failed to load recent actions.';
-		} finally {
-			recentActionsLoading = false;
+			onError?.(err instanceof Error ? err.message : String(err));
+			return null;
 		}
 	}
 
 	onMount(() => {
-		load();
-		loadRecentActions();
-		loadTracking();
-		// A failed season fetch just leaves the season card out.
 		currentSeason.ensure().catch(() => {});
+
+		attempt(statsApi.get, (m) => (statsError = m)).then((s) => (stats = s));
+		attempt(() => actionsApi.getRecent()).then((r) => {
+			recentActions = r ?? [];
+			recentLoading = false;
+		});
+		Promise.all([
+			attempt(actionsApi.getAllOpen),
+			attempt(() => learnApi.getOpenQuestions()),
+			attempt(learnApi.getSessions)
+		]).then(([open, q, s]) => {
+			openActions = open ?? [];
+			questions = q ?? [];
+			sessions = s ?? [];
+			attentionLoading = false;
+		});
+		attempt(() => domainsApi.getAll()).then((d) => (domains = d ?? []));
+		attempt(() => trackingApi.getSessions({ status: 'Completed', limit: 500 })).then((t) => (timers = t ?? []));
+		// Every Tick, so the chart's "All" range is really all of them.
+		attempt(() => trackingApi.getCheckIns()).then((c) => (ticks = c ?? []));
 	});
 
-	let topTag = $derived(stats?.TopTags[0] ?? null);
-	let mostLogsInOneDay = $derived(Math.max(0, ...(stats?.CtpByDay ?? []).map((d) => d.Count)));
-	let mostActionsInOneDay = $derived(
-		Math.max(0, ...(stats?.ActionsByDay ?? []).map((d) => d.Count))
-	);
-
-	// Tracking isn't in /stats, so the dashboard works it out from the timers
-	// and tick-offs. A failure just leaves the Tracking card at zero.
-	let timers = $state<TrackingSession[]>([]);
-	let tickOffs = $state<TrackingCheckIn[]>([]);
-
-	async function loadTracking() {
-		const since = new Date();
-		since.setDate(since.getDate() - 371);
-		try {
-			[timers, tickOffs] = await Promise.all([
-				trackingApi.getSessions({ status: 'Completed', limit: 500 }),
-				trackingApi.getCheckIns({ from: todayKey(since) })
-			]);
-		} catch {
-			timers = [];
-			tickOffs = [];
+	const tickStreak = $derived(dayStreaks([...new Set(ticks.map((t) => t.Day.slice(0, 10)))]));
+	const streaks = $derived([
+		{ label: 'Ticks', current: tickStreak.current, best: tickStreak.longest },
+		{ label: 'Logs', current: stats?.LogStreak.CurrentStreak ?? 0, best: stats?.LogStreak.LongestStreak ?? 0 },
+		{
+			label: 'Actions',
+			current: stats?.ActionStreak.CurrentStreak ?? 0,
+			best: stats?.ActionStreak.LongestStreak ?? 0
 		}
-	}
+	]);
 
 	const trackedSeconds = $derived(timers.reduce((sum, t) => sum + t.FocusedSeconds, 0));
-	const ticksByDay = $derived.by((): CtpDayCount[] => {
-		const counts = new Map<string, number>();
-		for (const c of tickOffs) counts.set(c.Day.slice(0, 10), (counts.get(c.Day.slice(0, 10)) ?? 0) + 1);
-		return [...counts].map(([day, count]) => ({ Date: `${day}T00:00:00`, Count: count }));
-	});
-	const tickStreak = $derived(dayStreaks(ticksByDay.map((d) => d.Date.slice(0, 10))));
-	const lastTickDay = $derived(
-		ticksByDay.length ? ticksByDay.map((d) => d.Date).sort().at(-1)! : null
-	);
-	let mostTicksInOneDay = $derived(Math.max(0, ...ticksByDay.map((d) => d.Count)));
+	const topTag = $derived(stats?.TopTags[0] ?? null);
+	const day = (iso: string) => new Date(iso).toLocaleDateString('en-US');
+
+	useKeys(() => [
+		{ key: 'Enter', display: '⏎', label: 'Open' },
+		{ key: 'F2', label: 'New log', run: () => goto('/logs/new') },
+		{ key: 'F3', label: 'New action', run: () => goto('/actions/new') },
+		{
+			key: 'Space',
+			label: timer.paused ? 'Resume timer' : 'Pause timer',
+			disabled: !timer.open || timer.busy || auth.isDemo,
+			run: () => (timer.paused ? timer.resume() : timer.pause())
+		}
+	]);
 </script>
 
-<div class="dashboard">
-	<h1>Dashboard</h1>
+<Desk>
+	<div class="desk-row">
+		<div class="desk-col" style="--basis:520px; --grow:1.1">
+			<NowWindow />
+		</div>
+		<div class="desk-col" style="--basis:440px">
+			<NeedsAttention {questions} {sessions} {openActions} loading={attentionLoading} />
+			<StreaksWindow {streaks} />
+		</div>
+	</div>
 
-	{#if error}
-		<div class="error-banner">{error}</div>
+	{#if currentSeason.season}
+		<div class="desk-row">
+			<SeasonWork season={currentSeason.season} {domains} />
+		</div>
 	{/if}
 
-	{#if loading}
-		<p class="muted">Loading…</p>
-	{:else if stats}
-		<div class="stat-cards">
-			<a class="card card-link stat-card" href="/nodes">
-				<span class="stat-label muted">Active Knowledge Nodes</span>
-				<span class="stat-value stat-number">{stats.KnowledgeNodes.Active}</span>
-			</a>
-			<a class="card card-link stat-card" href="/nodes?archived=1">
-				<span class="stat-label muted">Archived Knowledge Nodes</span>
-				<span class="stat-value stat-number">{stats.KnowledgeNodes.Archived}</span>
-			</a>
-			<a class="card card-link stat-card" href="/domains">
-				<span class="stat-label muted">Active Domains</span>
-				<span class="stat-value stat-number">{stats.Domains.Active}</span>
-			</a>
-			<a class="card card-link stat-card" href="/domains?archived=1">
-				<span class="stat-label muted">Archived Domains</span>
-				<span class="stat-value stat-number">{stats.Domains.Archived}</span>
-			</a>
-			<a class="card card-link stat-card" href="/tracking">
-				<span class="stat-label muted">Tracked</span>
-				<span class="stat-value">{formatMinutes(trackedSeconds)}</span>
-				<span class="muted"
-					>{timers.length}
-					{timers.length === 1 ? 'timer' : 'timers'} · {formatSeconds(trackedSeconds)}</span
+	<div class="desk-row">
+		<div class="desk-col" style="--basis:680px; --grow:1.5">
+			{#if stats}
+				<ActivityYear logs={stats.CtpByDay} actions={stats.ActionsByDay} />
+			{:else}
+				<Window title="Log + action activity · past year" pad>
+					<p class="quiet">{statsError ? `Couldn't load activity: ${statsError}` : 'Loading…'}</p>
+				</Window>
+			{/if}
+			<Window title="Ticks by node">
+				<TickDotChart
+					checkIns={ticks}
+					ranges={[
+						{ label: '7 days', days: 7 },
+						{ label: '30 days', days: 30 },
+						{ label: '90 days', days: 90 },
+						{ label: 'Year', days: 365 },
+						{ label: 'All', days: null }
+					]}
+				/>
+			</Window>
+		</div>
+
+		<div class="desk-col" style="--basis:380px">
+			<Window title="Recent actions">
+				{#snippet status()}{recentActions.length} most recent{/snippet}
+				{#snippet statusEnd()}<a href="/actions">View all</a>{/snippet}
+				<Table
+					headless
+					wrap
+					items={recentActions}
+					key={(a) => a.Id}
+					href={(a) => `/actions/${a.Id}`}
+					bind:selected={selectedAction}
+					label="Recent actions"
+					columns={[
+						{ key: 'text', label: 'Action', width: 'minmax(0,1fr)' },
+						{ key: 'date', label: 'Date', width: '86px', align: 'right' }
+					]}
 				>
-			</a>
-			<a
-				class="card card-link stat-card"
-				href={topTag ? `/logs?tag=${encodeURIComponent(topTag.Name)}` : '/tags'}
-			>
-				<span class="stat-label muted">Most Used Tag</span>
-				<span class="stat-value">{topTag ? topTag.Name : '—'}</span>
-				{#if topTag}
-					<span class="muted">{topTag.Count} {topTag.Count === 1 ? 'use' : 'uses'}</span>
+					{#snippet cell(a, column)}
+						{#if column.key === 'text'}<span title={a.KnowledgeNodeTitle}>{a.ActionText}</span>
+						{:else}{day(a.CreatedAt)}{/if}
+					{/snippet}
+					{#snippet empty()}{recentLoading ? 'Loading…' : 'No actions yet.'}{/snippet}
+				</Table>
+			</Window>
+
+			<Window title="Library">
+				{#if stats}
+					<Row cols="minmax(0,1fr) auto" href="/nodes"
+						><span>Active knowledge nodes</span><b>{stats.KnowledgeNodes.Active}</b></Row
+					>
+					<Row cols="minmax(0,1fr) auto" href="/nodes?archived=1"
+						><span>Archived knowledge nodes</span><b>{stats.KnowledgeNodes.Archived}</b></Row
+					>
+					<Row cols="minmax(0,1fr) auto" href="/domains"
+						><span>Active domains</span><b>{stats.Domains.Active}</b></Row
+					>
+					<Row cols="minmax(0,1fr) auto" href="/domains?archived=1"
+						><span>Archived domains</span><b>{stats.Domains.Archived}</b></Row
+					>
+					<Row cols="minmax(0,1fr) auto" href="/tracking"
+						><span>Tracked · {timers.length} {timers.length === 1 ? 'timer' : 'timers'}</span><b
+							>{formatMinutes(trackedSeconds)}</b
+						></Row
+					>
+					<Row cols="minmax(0,1fr) auto" href={topTag ? `/logs?tag=${encodeURIComponent(topTag.Name)}` : '/tags'}
+						><span>Most used tag</span><b
+							>{topTag ? `${topTag.Name} · ${topTag.Count} ${topTag.Count === 1 ? 'use' : 'uses'}` : '—'}</b
+						></Row
+					>
+				{:else}
+					<p class="quiet pad">{statsError ? `Couldn't load counts: ${statsError}` : 'Loading…'}</p>
 				{/if}
-			</a>
+			</Window>
 		</div>
-
-		<div class="dashboard-grid">
-			<div class="heatmaps-col">
-				<div class="card heatmap-card">
-					<h2>Log Activity</h2>
-					<StreakStat
-						currentStreak={stats.LogStreak.CurrentStreak}
-						longestStreak={stats.LogStreak.LongestStreak}
-						lastEntryDate={stats.LogStreak.LastEntryDate}
-						label="log entry"
-						mostInOneDay={mostLogsInOneDay}
-						mostInOneDayLabel="most logs in one day"
-					/>
-					<ContributionCalendar data={stats.CtpByDay} />
-				</div>
-
-				<div class="card heatmap-card">
-					<h2>Completed Actions</h2>
-					<StreakStat
-						currentStreak={stats.ActionStreak.CurrentStreak}
-						longestStreak={stats.ActionStreak.LongestStreak}
-						lastEntryDate={stats.ActionStreak.LastEntryDate}
-						label="completed action"
-						mostInOneDay={mostActionsInOneDay}
-						mostInOneDayLabel="most actions in one day"
-					/>
-					<ContributionCalendar
-						data={stats.ActionsByDay}
-						singular="completed action"
-						plural="completed actions"
-						variant="action"
-					/>
-				</div>
-
-				<div class="card heatmap-card">
-					<h2>Tracking</h2>
-					<StreakStat
-						currentStreak={tickStreak.current}
-						longestStreak={tickStreak.longest}
-						lastEntryDate={lastTickDay}
-						label="Tick"
-						mostInOneDay={mostTicksInOneDay}
-						mostInOneDayLabel="most Ticks in one day"
-					/>
-					<TickDotChart checkIns={tickOffs} />
-				</div>
-			</div>
-
-			<div class="side-col">
-				{#if currentSeason.season}
-					<SeasonStrip season={currentSeason.season} />
-				{:else if currentSeason.loaded}
-					<NoSeasonCard />
-				{/if}
-
-				<div class="card side-card">
-					<div class="row-between">
-						<h2>Recent Actions</h2>
-						<a href="/actions">View all</a>
-					</div>
-					{#if recentActionsError}
-						<div class="error-banner">{recentActionsError}</div>
-					{:else if recentActionsLoading}
-						<p class="muted">Loading…</p>
-					{:else if recentActions.length === 0}
-						<div class="empty-state">No actions yet.</div>
-					{:else}
-						<ActionTable actions={recentActions} showNode compact />
-					{/if}
-				</div>
-			</div>
-		</div>
-	{/if}
-</div>
+	</div>
+</Desk>
 
 <style>
-	.dashboard {
-		max-width: 1600px;
-		margin: 0 auto;
-		padding: 1.5rem 1rem 4rem;
+	.quiet {
+		margin: 0;
+		font-size: 14px;
 	}
-	@media (max-width: 640px) {
-		.dashboard {
-			padding: 1.1rem 0.85rem 3rem;
-		}
+	.pad {
+		padding: 14px 18px;
 	}
-
-	.stat-cards {
-		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
-		gap: 1rem;
-		margin: 1.25rem 0 1.5rem;
-	}
-	.stat-card {
-		display: flex;
-		flex-direction: column;
-		gap: 0.25rem;
-		margin-bottom: 0;
-	}
-	.stat-value {
-		font-size: 1.75rem;
-		font-weight: 700;
-	}
-	/* Bare counts get the room the tag card spends on its "N uses" line. */
-	.stat-number {
-		font-size: 2.5rem;
-		line-height: 1.1;
-	}
-
-	.dashboard-grid {
-		display: grid;
-		grid-template-columns: 2fr 1fr;
-		gap: 1rem;
-		align-items: start;
-	}
-	@media (max-width: 800px) {
-		.dashboard-grid {
-			grid-template-columns: 1fr;
-		}
-	}
-	.heatmaps-col {
-		display: flex;
-		flex-direction: column;
-		gap: 1rem;
-		min-width: 0;
-	}
-	.heatmap-card {
-		min-width: 0;
-	}
-	/* Season card above Recent Actions, same width as it. */
-	.side-col {
-		display: flex;
-		flex-direction: column;
-		gap: 1rem;
-		min-width: 0;
-	}
-	.side-card {
-		margin-bottom: 0;
-	}
-
-	h2 {
-		margin-top: 0;
+	/* The Library list reads a little smaller than a normal list, as on the board. */
+	.desk-col :global(a.rw) {
+		font-size: 16px;
 	}
 </style>

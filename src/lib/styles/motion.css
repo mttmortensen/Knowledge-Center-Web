@@ -1,0 +1,85 @@
+/*
+ * Motion: every @keyframes lives here, timed with the tokens in tokens.css.
+ * All animation uses steps(), never easing, so it reads like a 1-bit screen
+ * redrawing. Nothing idles except live things (timer, cursor, open question).
+ *
+ * Phase 1 holds the live indicators the components need; the full motion pass
+ * (window zoom, menu unroll, dither dissolve, boot...) lands in phase 6.
+ */
+
+@keyframes wb-blink {
+	50% {
+		opacity: 0;
+	}
+}
+/* Marching hatch: moves one pattern tile per loop. */
+@keyframes wb-march {
+	to {
+		background-position: 20px 0;
+	}
+}
+@keyframes wb-march-alarm {
+	to {
+		background-position: 17px 0;
+	}
+}
+/* Today ring: a second ring appears and disappears. */
+@keyframes wb-ring-pulse {
+	0%,
+	40% {
+		box-shadow:
+			0 0 0 2px var(--paper),
+			0 0 0 4px var(--ink);
+	}
+	50%,
+	90% {
+		box-shadow:
+			0 0 0 2px var(--paper),
+			0 0 0 4px var(--ink),
+			0 0 0 6px var(--paper),
+			0 0 0 8px var(--ink);
+	}
+}
+/* Default-button ring breathing out (safe button in a dialog). */
+@keyframes wb-ring-out {
+	0%,
+	49% {
+		outline-offset: 2px;
+	}
+	50%,
+	100% {
+		outline-offset: 5px;
+	}
+}
+
+.wb-blink {
+	animation: wb-blink var(--t-loop) var(--e-loop) infinite;
+}
+.wb-cursor {
+	display: inline-block;
+	width: 9px;
+	height: 16px;
+	background: var(--alarm);
+	vertical-align: -3px;
+	animation: wb-blink var(--t-loop) var(--e-loop) infinite;
+}
+.stripe-alarm.live {
+	animation: wb-march-alarm var(--t-loop) steps(6) infinite;
+}
+
+/* Reduced motion: stop every loop on its last frame and make blinks solid. */
+@media (prefers-reduced-motion: reduce) {
+	*,
+	*::before,
+	*::after {
+		animation-duration: 0s !important;
+		animation-iteration-count: 1 !important;
+		animation-fill-mode: forwards !important;
+		transition-duration: 0s !important;
+	}
+	.wb-blink,
+	.wb-cursor {
+		animation: none !important;
+		opacity: 1 !important;
+	}
+}

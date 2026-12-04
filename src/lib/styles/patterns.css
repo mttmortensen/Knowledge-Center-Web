@@ -1,0 +1,101 @@
+/*
+ * Patterns: Workbench has no colour-coding, so roles and states are told apart
+ * by fill pattern and border style. Each pattern is a plain class so a pill, a bar
+ * segment, a legend swatch or a table cell can all wear the same one.
+ *
+ *   Focus    solid ink              .fill-solid
+ *   Passive  hatched                .fill-hatch-soft
+ *   Resting  dotted border          (border-style: dotted)
+ *   Outside  dashed + light hatch   .fill-lite
+ *   Planned  dashed border          (border-style: dashed)
+ *   Ended    grey fill              .fill-grey
+ *   Learn    checker                .fill-checker
+ *   Ticks    dots                   .fill-dots
+ */
+
+.fill-solid {
+	background: var(--sel-bg);
+	color: var(--sel-fg);
+}
+/* Dense ink hatch: bar segments that need to read strongly. */
+.fill-hatch {
+	background: repeating-linear-gradient(135deg, var(--ink) 0 2px, var(--paper) 2px 5px);
+}
+/* Soft hatch: Passive pills. */
+.fill-hatch-soft {
+	background: repeating-linear-gradient(135deg, var(--paper) 0 3px, var(--desk-dot) 3px 5px);
+}
+/* Light hatch: Outside. */
+.fill-lite {
+	background: repeating-linear-gradient(135deg, var(--paper) 0 5px, var(--desk-dot) 5px 6px);
+}
+.fill-grey {
+	background: var(--desk);
+}
+.fill-dots {
+	background-color: var(--paper);
+	background-image: radial-gradient(var(--ink) 1px, transparent 1.3px);
+	background-size: 4px 4px;
+}
+.fill-checker {
+	background-color: var(--paper);
+	background-image:
+		linear-gradient(45deg, var(--ink) 25%, transparent 25%, transparent 75%, var(--ink) 75%),
+		linear-gradient(45deg, var(--ink) 25%, transparent 25%, transparent 75%, var(--ink) 75%);
+	background-size: 6px 6px;
+	background-position:
+		0 0,
+		3px 3px;
+}
+
+/* Heat levels 0-3 for HeatCell and legends. */
+.heat-0 {
+	background: var(--paper);
+}
+.heat-1 {
+	background: var(--desk-dot);
+}
+.heat-2 {
+	background: var(--ash);
+}
+.heat-3 {
+	background: var(--ink);
+}
+
+/* The scrim behind a dialog: the desk dither in translucent ink. */
+.scrim {
+	background-color: rgb(23 21 15 / 0.18);
+	background-image:
+		linear-gradient(45deg, rgb(23 21 15 / 0.35) 25%, transparent 25%, transparent 75%, rgb(23 21 15 / 0.35) 75%),
+		linear-gradient(45deg, rgb(23 21 15 / 0.35) 25%, transparent 25%, transparent 75%, rgb(23 21 15 / 0.35) 75%);
+	background-size: 4px 4px;
+	background-position:
+		0 0,
+		2px 2px;
+}
+
+/* Overload / alarm banner: alarm stripe that marches (motion.css). */
+.stripe-alarm {
+	border: var(--line-w) solid var(--alarm);
+	background: repeating-linear-gradient(135deg, var(--paper) 0 6px, var(--alarm-soft) 6px 12px) 0 0 / 17px 17px;
+	color: var(--alarm);
+	font-family: var(--font-ui);
+	font-weight: 700;
+	padding: 5px 10px;
+}
+
+/* Callout: a note with a thick left rule. */
+.callout {
+	border: var(--line);
+	border-left-width: 8px;
+	padding: 10px 14px;
+	background: var(--note);
+	font-family: var(--font-read);
+	font-size: 13px;
+	line-height: var(--leading-read);
+}
+.callout b,
+.callout strong {
+	font-family: var(--font-ui);
+	font-size: 16px;
+}

@@ -1,141 +1,106 @@
+<!--
+	A season's lineup, read-only (board "Lineup"): one row per domain, Focus first,
+	then Passive, then every other live domain as Resting. A domain's note sits on
+	the right in the reading face. Sits edge to edge in a <Window>; the page puts
+	"Focus n of 2" in the window's status bar.
+-->
 <script lang="ts">
 	import type { Domain, SeasonDomain } from '$lib/types/api';
+	import { Button } from '$lib/wb';
 	import RolePill from './RolePill.svelte';
 
-	// Read-only lineup: Focus, Passive, and every other active domain as Resting.
 	let {
 		members,
 		allDomains,
 		editHref,
-		canEdit = true
-	}: { members: SeasonDomain[]; allDomains: Domain[]; editHref?: string; canEdit?: boolean } = $props();
+		canEdit = true,
+		showResting = true
+	}: {
+		members: SeasonDomain[];
+		allDomains: Domain[];
+		editHref?: string;
+		canEdit?: boolean;
+		/** Off on an ended report, where only who was in the season matters. */
+		showResting?: boolean;
+	} = $props();
 
-	const focus = $derived(members.filter((m) => m.Role === 'Focus'));
-	const passive = $derived(members.filter((m) => m.Role === 'Passive'));
+	const byName = (a: { DomainName: string }, b: { DomainName: string }) => a.DomainName.localeCompare(b.DomainName);
+	const focus = $derived(members.filter((m) => m.Role === 'Focus').sort(byName));
+	const passive = $derived(members.filter((m) => m.Role === 'Passive').sort(byName));
 	const resting = $derived(
-		allDomains.filter((d) => !d.IsArchived && !members.some((m) => m.DomainId === d.DomainId))
+		showResting
+			? allDomains.filter((d) => !d.IsArchived && !members.some((m) => m.DomainId === d.DomainId)).sort(byName)
+			: []
 	);
 </script>
 
-<div class="lineup">
-	<div class="row-between">
-		<h3>Lineup</h3>
-		{#if editHref}
-			{#if canEdit}
-				<a href={editHref}><button class="small">Edit lineup</button></a>
-			{:else}
-				<button class="small" disabled>Edit lineup</button>
-			{/if}
-		{/if}
+{#if editHref}
+	<div class="tools">
+		<Button small href={editHref} disabled={!canEdit}>Edit lineup</Button>
 	</div>
+{/if}
 
-	<!-- Weighted by role: Focus gets cards (with its notes), Passive a row of pills,
-	     and Resting folds away since it's everything else. -->
-	<div class="focus-cards">
-		{#each focus as m (m.DomainId)}
-			<a class="focus-card" href="/domains/{m.DomainId}">
-				<span class="group-label">Focus</span>
-				<span class="focus-name">{m.DomainName}</span>
-				{#if m.Note}<span class="focus-note">{m.Note}</span>{/if}
-			</a>
-		{:else}
-			<span class="muted">No Focus domains.</span>
-		{/each}
+{#each [...focus, ...passive] as m (m.DomainId)}
+	<div class="row">
+		<RolePill role={m.Role} size="sm" />
+		<a href="/domains/{m.DomainId}">{m.DomainName}</a>
+		<span class="note">{m.Note ?? ''}</span>
 	</div>
-
-	<div class="tier">
-		<span class="group-label">Passive · {passive.length}</span>
-		{#each passive as m (m.DomainId)}
-			<a href="/domains/{m.DomainId}" title={m.Note || undefined}
-				><RolePill role={m.Role} label={m.DomainName} /></a
-			>
-		{:else}
-			<span class="muted">None</span>
-		{/each}
+{/each}
+{#each resting as d (d.DomainId)}
+	<div class="row">
+		<RolePill role="Resting" size="sm" />
+		<a href="/domains/{d.DomainId}">{d.DomainName}</a>
+		<span class="note"></span>
 	</div>
-
-	{#if resting.length}
-		<details class="resting">
-			<summary class="group-label">Resting · {resting.length}</summary>
-			<div class="tier">
-				{#each resting as d (d.DomainId)}
-					<a href="/domains/{d.DomainId}"><RolePill role="Resting" label={d.DomainName} /></a>
-				{/each}
-			</div>
-		</details>
-	{/if}
-</div>
+{/each}
+{#if focus.length + passive.length + resting.length === 0}
+	<p class="empty">No domains in this season yet.</p>
+{/if}
 
 <style>
-	.lineup {
+	.tools {
 		display: flex;
-		flex-direction: column;
-		gap: 0.8rem;
+		justify-content: flex-end;
+		padding: 8px 14px;
+		border-bottom: var(--line);
 	}
-	h3 {
-		margin: 0;
-		font-size: 1rem;
-	}
-	.focus-cards {
+	.row {
 		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-		gap: 0.6rem;
-	}
-	.focus-card {
-		display: flex;
-		flex-direction: column;
-		gap: 0.15rem;
-		padding: 0.7rem 0.85rem;
-		border-radius: var(--radius);
-		background: var(--season-focus-soft);
-		border: 1px solid transparent;
-		color: var(--season-focus);
-	}
-	.focus-card:hover {
-		border-color: var(--season-focus);
-	}
-	.focus-card .group-label {
-		color: var(--season-focus);
-		opacity: 0.8;
-	}
-	.focus-name {
-		font-weight: 600;
-	}
-	.focus-note {
-		font-size: 0.85rem;
-		color: var(--text-muted);
-	}
-	.tier {
-		display: flex;
-		flex-wrap: wrap;
+		grid-template-columns: 90px minmax(0, 1fr) minmax(0, 1fr);
+		gap: 10px;
 		align-items: center;
-		gap: 0.35rem;
+		min-height: var(--row-h);
+		padding: 0 14px;
+		border-bottom: var(--line-dotted);
+		font-family: var(--font-ui);
+		font-size: var(--text-ui);
 	}
-	.tier > .group-label {
-		margin-right: 0.35rem;
+	.row:last-child {
+		border-bottom: 0;
 	}
-	.group-label {
-		font-size: 0.7rem;
-		font-weight: 600;
-		letter-spacing: 0.08em;
-		text-transform: uppercase;
-		color: var(--text-muted);
-	}
-	.resting summary {
-		cursor: pointer;
-		width: fit-content;
-	}
-	.resting summary:hover {
-		color: var(--text);
-	}
-	.resting[open] summary {
-		margin-bottom: 0.45rem;
-	}
-	a:hover {
+	.row a {
+		color: var(--ink);
 		text-decoration: none;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
 	}
-	button.small {
-		padding: 0.25rem 0.6rem;
-		font-size: 0.85rem;
+	.row a:hover {
+		text-decoration: underline;
+	}
+	.note {
+		font-family: var(--font-read);
+		font-size: 13px;
+		color: var(--muted);
+	}
+	@media (max-width: 560px) {
+		.row {
+			grid-template-columns: 80px minmax(0, 1fr);
+			padding: 6px 14px;
+		}
+		.note {
+			grid-column: 2;
+		}
 	}
 </style>

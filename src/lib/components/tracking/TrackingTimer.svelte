@@ -6,13 +6,23 @@
 	import { timer } from '$lib/stores/timer.svelte';
 	import { customMinutes, formatMinutes, MAX_MINUTES, PRESET_MINUTES } from '$lib/tracking/format';
 	import type { Domain, KnowledgeNode } from '$lib/types/api';
+	import { Button, ask } from '$lib/wb';
+
+	// Demo mode can't write, so the running timer's controls stay put there.
+	const locked = $derived(timer.busy || auth.isDemo);
 
 	/**
 	 * Starts and runs the focus timer. With `node` set (a KN page) the timer is
 	 * for that node; otherwise a node is picked first. Only one timer can be
 	 * open at a time, so if one already is, this shows that one instead.
+	 *
+	 * `size="lg"` is the Tracking page's version: the window is the frame, so the
+	 * running timer drops its own box and the count gets big.
 	 */
-	let { node = null }: { node?: { Id: number; Title: string } | null } = $props();
+	let {
+		node = null,
+		size = 'md'
+	}: { node?: { Id: number; Title: string } | null; size?: 'md' | 'lg' } = $props();
 
 	let nodes = $state<KnowledgeNode[]>([]);
 	let domains = $state<Domain[]>([]);
@@ -57,6 +67,36 @@
 		}
 	});
 
+	/* For the page's keys (the page owns the footer, so it calls these). */
+	export function ready(): boolean {
+		return !session && canStart;
+	}
+	export function startChosen() {
+		if (ready() && chosen) start(chosen);
+	}
+	export function controllable(): boolean {
+		return !!session && openHere && !locked;
+	}
+	export function togglePause() {
+		if (!controllable()) return;
+		if (timer.paused) timer.resume();
+		else timer.pause();
+	}
+	export function stopAndSave() {
+		if (controllable()) timer.stop(stopNote ?? undefined);
+	}
+
+	async function discard() {
+		const yes = await ask({
+			title: 'Discard this timer?',
+			body: 'It is thrown away without counting, and no Tick is added.',
+			confirm: 'Discard',
+			cancel: 'Keep going',
+			danger: true
+		});
+		if (yes) timer.cancel();
+	}
+
 	async function start(minutes: number) {
 		if (!nodeId) return;
 		await timer.start(nodeId, minutes, note);
@@ -69,14 +109,14 @@
 	}
 </script>
 
-<div class="tracking-timer">
+<div class="tracking-timer" class:lg={size === 'lg'}>
 	{#if timer.error}
-		<div class="error-banner">{timer.error}</div>
+		<p class="problem">{timer.error}</p>
 	{/if}
 
 	{#if session && openHere}
 		<div class="running" class:paused={timer.paused}>
-			<div class="for muted">
+			<div class="for">
 				Timer on <a href="/nodes/{session.NodeId}">{session.NodeTitle}</a>
 			</div>
 			<div class="count">
@@ -84,7 +124,7 @@
 				<span class="unit">{timer.countInSeconds ? 'seconds ' : ''}{timer.paused ? 'left · paused' : 'left'}</span>
 			</div>
 			<div class="bar"><span style:width="{progress}%"></span></div>
-			<div class="muted sub">
+			<div class="sub">
 				{formatMinutes(timer.elapsed)} of a {formatMinutes(timer.plannedSeconds)} timer
 			</div>
 
@@ -101,25 +141,22 @@
 				Add a Tick on {session.NodeTitle} when it's saved
 			</label>
 
+			{#if auth.isDemo}<p class="hint">Timer controls are disabled in demo mode.</p>{/if}
 			<div class="row">
 				{#if timer.paused}
-					<button class="primary" onclick={() => timer.resume()} disabled={timer.busy}>Resume</button>
+					<Button onclick={() => timer.resume()} disabled={locked}>Resume</Button>
 				{:else}
-					<button onclick={() => timer.pause()} disabled={timer.busy}>Pause</button>
+					<Button onclick={() => timer.pause()} disabled={locked}>Pause</Button>
 				{/if}
-				<button
-					class="primary"
+				<Button
+					variant="default"
 					onclick={() => timer.stop(stopNote ?? undefined)}
-					disabled={timer.busy}
+					disabled={locked}
 					title="End now and record the time it ran"
 				>
 					{timer.busy ? 'Saving…' : 'Stop & save'}
-				</button>
-				<button
-					class="link danger-link"
-					onclick={() => confirm('Throw this timer away without counting it?') && timer.cancel()}
-					disabled={timer.busy}>Discard</button
-				>
+				</Button>
+				<button class="link danger-link" onclick={discard} disabled={locked}>Discard</button>
 			</div>
 		</div>
 	{:else if session}
@@ -152,12 +189,12 @@
 						</optgroup>
 					{/each}
 				</select>
-				{#if loadError}<p class="muted">{loadError}</p>{/if}
+				{#if loadError}<p class="hint">{loadError}</p>{/if}
 			</div>
 		{/if}
 
 		<div class="field">
-			<label for="timer-note">Note <span class="muted">(optional)</span></label>
+			<label for="timer-note">Note (optional)</label>
 			<input id="timer-note" type="text" maxlength="500" placeholder="What this timer is for" bind:value={note} />
 		</div>
 
@@ -188,10 +225,10 @@
 			}}
 		>
 			<div class="field">
-				<label for="timer-custom">Or a custom length <span class="muted">(whole minutes, 1-{MAX_MINUTES})</span></label>
+				<label for="timer-custom">Or a custom length (whole minutes, 1-{MAX_MINUTES})</label>
 				<div class="row">
 					<input id="timer-custom" type="number" min="1" max={MAX_MINUTES} step="1" placeholder="7" bind:value={customAmount} />
-					<span class="muted">minutes</span>
+					<span>minutes</span>
 				</div>
 			</div>
 			<label class="check">
@@ -200,20 +237,20 @@
 					checked={timer.countInSeconds}
 					onchange={(e) => timer.setCountInSeconds(e.currentTarget.checked)}
 				/>
-				Count down in seconds <span class="muted">(a 5 minute timer shows 300)</span>
+				Count down in seconds (a 5 minute timer shows 300)
 			</label>
 			<div>
-				<button type="submit" class="primary start" disabled={!canStart}>
+				<Button type="submit" variant="default" class="start" disabled={!canStart}>
 					{chosen ? `Start ${formatMinutes(chosen * 60)} timer` : 'Start'}
-				</button>
+				</Button>
 			</div>
 		</form>
 		{#if auth.isDemo}
-			<p class="muted">Starting timers is disabled in demo mode.</p>
+			<p class="hint">Starting timers is disabled in demo mode.</p>
 		{:else if !nodeId}
-			<p class="muted">Pick a Knowledge Node to start a timer.</p>
+			<p class="hint">Pick a Knowledge Node to start a timer.</p>
 		{:else if !chosen}
-			<p class="muted">Pick a length, then Start when you're ready.</p>
+			<p class="hint">Pick a length, then Start when you're ready.</p>
 		{/if}
 	{/if}
 </div>
@@ -222,111 +259,181 @@
 	.tracking-timer {
 		display: flex;
 		flex-direction: column;
-		gap: 0.75rem;
+		gap: 12px;
 	}
+	.field label,
 	.label {
-		font-size: 0.85rem;
-		color: var(--text-muted);
+		display: block;
+		margin-bottom: 4px;
+		font-family: var(--font-ui);
+		font-size: 16px;
+		letter-spacing: 0.04em;
 	}
+	/* Length presets: a row of keys; the picked one is inverted. */
 	.presets {
 		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(4.6rem, 1fr));
-		gap: 0.4rem;
+		grid-template-columns: repeat(auto-fill, minmax(72px, 1fr));
+		gap: 8px;
 	}
 	.presets button {
 		display: flex;
 		flex-direction: column;
 		align-items: center;
-		gap: 0.05rem;
-		padding: 0.45rem 0.3rem;
+		gap: 0;
+		padding: 6px 4px;
 		font-variant-numeric: tabular-nums;
 	}
-	.presets small {
-		font-size: 0.7rem;
-		color: var(--text-muted);
+	.presets b {
+		font-size: 20px;
 	}
-	.presets button[aria-pressed='true'] {
-		border-color: var(--accent);
-		background: var(--season-focus-soft);
-		color: var(--accent);
+	.presets small {
+		font-size: 12px;
+		font-weight: 400;
+	}
+	.presets button[aria-pressed='true'],
+	.presets button[aria-pressed='true']:hover:not(:disabled) {
+		background: var(--sel-bg);
+		color: var(--sel-fg);
 	}
 	.custom {
 		display: flex;
 		flex-direction: column;
-		gap: 0.75rem;
+		gap: 12px;
 	}
-	.start {
-		min-width: 10rem;
+	.custom .row {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		font-family: var(--font-ui);
 	}
 	.custom input[type='number'] {
-		max-width: 7rem;
+		max-width: 110px;
 	}
+	.custom :global(.start) {
+		min-width: 180px;
+	}
+
+	/* The running timer: a note-coloured box with the big count. */
 	.running {
 		display: flex;
 		flex-direction: column;
-		gap: 0.6rem;
+		gap: 8px;
+		padding: 12px 14px;
+		border: var(--line);
+		border-radius: var(--radius-win);
+		background: var(--note);
+	}
+	.for {
+		font-family: var(--font-ui);
+		font-size: 16px;
 	}
 	.count {
 		display: flex;
 		align-items: baseline;
-		gap: 0.6rem;
+		gap: 10px;
 		flex-wrap: wrap;
+		font-family: var(--font-ui);
 	}
 	.seconds {
-		font-size: 4rem;
+		font-size: 44px;
 		font-weight: 700;
 		line-height: 1;
 		font-variant-numeric: tabular-nums;
-		color: var(--accent);
 	}
 	.paused .seconds {
-		color: var(--text-muted);
+		color: var(--ash);
 	}
 	.unit {
-		color: var(--text-muted);
+		font-size: 16px;
 	}
 	.bar {
-		height: 0.5rem;
-		border-radius: 4px;
-		background: var(--bg-hover);
-		overflow: hidden;
+		height: 14px;
+		border: var(--line);
+		background: var(--paper);
 	}
 	.bar span {
 		display: block;
 		height: 100%;
-		background: var(--accent);
-		transition: width 0.25s linear;
+		background: var(--sel-bg);
+		transition: width var(--t-snap) var(--e-snap);
 	}
 	.sub {
-		font-size: 0.85rem;
+		font-family: var(--font-ui);
+		font-size: var(--text-label);
 		font-variant-numeric: tabular-nums;
+	}
+	.running .row {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 10px;
 	}
 	.check {
 		display: flex;
 		align-items: center;
-		gap: 0.5rem;
-		font-size: 0.9rem;
-		color: var(--text-muted);
+		gap: 8px;
+		margin: 0;
+		font-size: 15px;
 	}
 	.check input {
 		width: auto;
 	}
+	/* The Tracking page: the window is the frame; the count is the page's headline. */
+	.lg .running {
+		gap: 12px;
+		padding: 0;
+		border: 0;
+		background: none;
+	}
+	.lg .seconds {
+		font-size: 84px;
+	}
+	.lg .unit {
+		font-size: 18px;
+	}
+	.lg .bar {
+		height: 18px;
+	}
+	.lg .sub {
+		font-size: 15px;
+	}
+	.lg .running .row {
+		gap: 14px;
+	}
 	.saved {
-		border-left: 3px solid var(--success);
-		padding: 0.4rem 0.75rem;
-		background: var(--bg-hover);
-		border-radius: 4px;
+		padding: 6px 12px;
+		border: var(--line);
+		border-left-width: 8px;
+		background: var(--note);
+		font-family: var(--font-ui);
 	}
 	.elsewhere {
-		color: var(--text-muted);
+		font-family: var(--font-ui);
 	}
 	button.link {
-		background: none;
-		border: 0;
-		padding: 0;
 		margin-left: auto;
+		font-family: var(--font-ui);
+		font-size: 17px;
+		font-weight: 600;
+		padding: 0;
+		border: 0;
+		background: none;
+		box-shadow: none;
+		text-decoration: none;
 	}
-	.danger-link {
-		color: var(--danger);
+	button.link:hover:not(:disabled) {
+		text-decoration: underline;
+	}
+	button.link:hover:not(:disabled) {
+		background: none;
+		color: inherit;
+	}
+	/* Discard is one of the few places alarm is allowed. */
+	button.danger-link,
+	button.danger-link:hover:not(:disabled) {
+		color: var(--alarm);
+	}
+	button.danger-link:disabled {
+		color: var(--ash);
 	}
 </style>

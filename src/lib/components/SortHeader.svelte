@@ -31,46 +31,44 @@
 </button>
 
 <style>
-	/* Fills the th so the whole header cell is the hit target — the tables set
-	   `th { padding: 0 }` and let this button carry the cell padding. */
+	/* Fills the th so the whole header cell is the hit target; the table sets
+	   `th { padding: 0 }` and this button carries the cell padding. */
 	.sort-header {
 		display: flex;
 		align-items: center;
-		gap: 0.3rem;
+		justify-content: flex-start;
+		gap: 6px;
 		width: 100%;
-		background: none;
-		border: none;
+		padding: 5px 14px;
+		border: 0;
 		border-radius: 0;
-		padding: 0.4rem 0.75rem;
-		font-weight: inherit;
+		background: none;
+		box-shadow: none;
+		color: inherit;
+		font: inherit;
+		letter-spacing: inherit;
+		text-transform: inherit;
 		text-align: left;
 	}
 	.sort-header.right {
 		justify-content: flex-end;
 	}
 	.sort-header:hover:not(:disabled) {
-		background: var(--bg-hover);
-		color: var(--text);
+		background: var(--desk);
+		color: inherit;
+	}
+	.sort-header:active:not(:disabled) {
+		transform: none;
 	}
 	.sort-header.active {
-		color: var(--text);
+		font-weight: 700;
 	}
 	.label {
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
 	}
-	/* Reserved even when idle so picking a column doesn't shift the header text. */
 	.arrow {
-		font-size: 0.65em;
-		opacity: 0;
 		flex-shrink: 0;
-	}
-	.sort-header:hover .arrow,
-	.sort-header.active .arrow {
-		opacity: 1;
-	}
-	.sort-header.active .arrow {
-		color: var(--accent);
 	}
 </style>

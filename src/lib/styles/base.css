@@ -1,0 +1,481 @@
+/*
+ * Base layer: how plain HTML elements look before any component styles them.
+ * The desk, type, links, form controls, scrollbars. Components in $lib/wb build
+ * on top of this; pages should rarely need to restyle these elements.
+ */
+
+* {
+	box-sizing: border-box;
+}
+
+:root {
+	color-scheme: light;
+	accent-color: var(--ink);
+	scrollbar-color: var(--ink) var(--paper);
+}
+
+html,
+body {
+	margin: 0;
+	padding: 0;
+	color: var(--ink);
+	font-family: var(--font-ui);
+	font-size: var(--text-ui);
+	overflow-x: clip; /* not hidden: hidden makes body a scroll container and breaks sticky */
+	-webkit-font-smoothing: var(--smoothing); /* Workbench: none, keeps the pixel face crisp */
+}
+
+/* The desk. Workbench: two offset 45° gradients make a 1-bit checker dither. */
+body,
+.desk {
+	background-color: var(--desk);
+	background-image: var(--desk-image);
+	background-size: 4px 4px;
+	background-position:
+		0 0,
+		2px 2px;
+}
+
+::selection {
+	background: var(--sel-bg);
+	color: var(--sel-fg);
+}
+
+/* ---- Type ---- */
+h1,
+h2,
+h3,
+h4 {
+	font-family: var(--font-ui);
+	font-weight: 700;
+	line-height: 1.15;
+	margin: 0 0 0.5em;
+}
+h1 {
+	font-size: var(--text-display);
+}
+h2 {
+	font-size: var(--text-title);
+	font-weight: 600;
+}
+h3 {
+	font-size: 20px;
+	font-weight: 600;
+}
+
+p,
+pre,
+code,
+blockquote,
+.read {
+	font-family: var(--font-read);
+	font-size: var(--text-read);
+	line-height: var(--leading-read);
+}
+pre,
+code {
+	font-family: var(--font-code);
+}
+code {
+	font-size: 0.92em;
+}
+
+a {
+	color: inherit;
+	text-decoration: underline;
+	text-underline-offset: 2px;
+}
+a:hover {
+	background: var(--sel-bg);
+	color: var(--sel-fg);
+	text-decoration: none;
+}
+
+hr {
+	border: 0;
+	border-top: var(--line-dotted);
+	margin: 16px 0;
+}
+
+/* ---- Buttons ----
+   Plain <button> is the Workbench button. .primary is the default button (ink fill
+   plus a second outline ring), .danger is discard (alarm), .small is the compact
+   size. The <Button> component in $lib/wb sets these same classes. */
+button,
+input,
+textarea,
+select {
+	font: inherit;
+	color: inherit;
+}
+
+button,
+.btn {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 6px;
+	padding: 5px 16px;
+	border: var(--line);
+	border-radius: var(--radius-btn);
+	background: var(--paper);
+	color: var(--ink);
+	font-family: var(--font-ui);
+	font-size: var(--text-ui);
+	font-weight: 600;
+	line-height: 1.2;
+	white-space: nowrap;
+	box-shadow: var(--shadow-btn);
+	text-decoration: none;
+	cursor: pointer;
+}
+button:hover:not(:disabled),
+.btn:hover {
+	background: var(--head);
+	color: var(--ink);
+	text-decoration: none;
+}
+/* Pressed: the button drops into its shadow. */
+button:active:not(:disabled),
+.btn:active {
+	transform: translate(2px, 2px);
+	box-shadow: none;
+}
+button:focus-visible,
+.btn:focus-visible {
+	outline: none;
+	background: var(--sel-bg);
+	color: var(--sel-fg);
+}
+button:disabled {
+	color: var(--ash);
+	border-color: var(--ash);
+	border-style: dashed;
+	box-shadow: none;
+	cursor: not-allowed;
+}
+button.primary,
+.btn.primary {
+	background: var(--sel-bg);
+	color: var(--sel-fg);
+	box-shadow: none;
+	outline: var(--line);
+	outline-offset: 2px;
+}
+button.primary:hover:not(:disabled),
+.btn.primary:hover {
+	background: var(--sel-bg);
+	color: var(--sel-fg);
+	text-decoration: underline;
+}
+button.primary:disabled,
+button.danger:disabled {
+	background: var(--paper);
+	color: var(--ash);
+	border-color: var(--ash);
+	outline-color: var(--ash);
+	box-shadow: none;
+}
+button.danger,
+.btn.danger {
+	color: var(--alarm);
+	border-color: var(--alarm);
+	box-shadow: var(--shadow-alarm);
+}
+button.danger:hover:not(:disabled),
+.btn.danger:hover {
+	background: var(--alarm);
+	color: var(--paper);
+}
+button.small,
+.btn.small {
+	padding: 2px 12px;
+	font-size: 15px;
+}
+
+/* ---- Fields ---- */
+input[type='text'],
+input[type='search'],
+input[type='password'],
+input[type='url'],
+input[type='number'],
+input[type='date'],
+input[type='datetime-local'],
+input[type='time'],
+input:not([type]),
+textarea,
+select {
+	width: 100%;
+	padding: 6px 10px;
+	border: var(--line);
+	border-radius: calc(var(--radius-win) * 0.75);
+	background: var(--field);
+	font-family: var(--font-read);
+	font-size: var(--text-read);
+	line-height: 1.5;
+	box-shadow: var(--field-inset);
+}
+textarea {
+	resize: vertical;
+}
+select {
+	font-family: var(--font-ui);
+	font-size: var(--text-ui);
+	box-shadow: var(--shadow-btn);
+	appearance: none;
+	padding-right: 30px;
+	/* The ▾ caret, drawn in ink so it matches the pixel face. */
+	background-image: linear-gradient(45deg, transparent 50%, var(--ink) 50%),
+		linear-gradient(135deg, var(--ink) 50%, transparent 50%);
+	background-position:
+		calc(100% - 15px) 55%,
+		calc(100% - 10px) 55%;
+	background-size:
+		5px 5px,
+		5px 5px;
+	background-repeat: no-repeat;
+	cursor: pointer;
+}
+input:focus,
+textarea:focus,
+select:focus {
+	outline: var(--line);
+	outline-offset: 2px;
+}
+input::placeholder,
+textarea::placeholder {
+	color: var(--ash);
+}
+input:disabled,
+textarea:disabled,
+select:disabled {
+	color: var(--ash);
+	border-style: dashed;
+	box-shadow: none;
+}
+/* The text cursor is one of the few things allowed to be alarm red. */
+input,
+textarea,
+[contenteditable='true'] {
+	caret-color: var(--alarm);
+}
+
+/* Checkboxes and radios: square box with an ✕, round with an ink dot. */
+input[type='checkbox'],
+input[type='radio'] {
+	appearance: none;
+	width: 18px;
+	height: 18px;
+	margin: 0;
+	flex: none;
+	display: inline-grid;
+	place-content: center;
+	vertical-align: -3px;
+	border: var(--line);
+	background: var(--field);
+	cursor: pointer;
+}
+input[type='radio'] {
+	border-radius: 50%;
+}
+input[type='checkbox']:checked::after {
+	content: '✕';
+	font-family: var(--font-ui);
+	font-size: 13px;
+	line-height: 1;
+	font-weight: 700;
+}
+input[type='checkbox']:indeterminate::after {
+	content: '';
+	width: 8px;
+	height: 2px;
+	background: var(--ink);
+}
+input[type='radio']:checked::after {
+	content: '';
+	width: 8px;
+	height: 8px;
+	border-radius: 50%;
+	background: var(--ink);
+}
+input[type='checkbox']:focus-visible,
+input[type='radio']:focus-visible {
+	outline: var(--line);
+	outline-offset: 2px;
+}
+
+label {
+	display: block;
+	font-family: var(--font-ui);
+	font-size: 16px;
+	letter-spacing: 0.04em;
+	margin-bottom: 4px;
+}
+
+/* ---- Scrollbars: square ink thumb on paper ---- */
+::-webkit-scrollbar {
+	width: 14px;
+	height: 14px;
+}
+::-webkit-scrollbar-track {
+	background: var(--paper);
+	border-left: var(--line);
+}
+::-webkit-scrollbar-thumb {
+	background: var(--ink);
+	border: 3px solid var(--paper);
+}
+::-webkit-scrollbar-corner {
+	background: var(--paper);
+}
+
+/* ---- Small shared utilities ---- */
+.ui {
+	font-family: var(--font-ui);
+}
+.cap {
+	font-family: var(--font-ui);
+	font-size: var(--text-label);
+	letter-spacing: 0.06em;
+	text-transform: uppercase;
+}
+.sr-only {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	clip: rect(0 0 0 0);
+	white-space: nowrap;
+}
+
+/* A column of windows on the desk (see $lib/wb/Desk.svelte). Width comes from
+   flex; height is just its windows. Set --basis to the column's preferred width. */
+.desk-col {
+	flex: var(--grow, 1) 1 var(--basis, 520px);
+	min-width: 0;
+	display: flex;
+	flex-direction: column;
+	gap: var(--gap-desk);
+}
+
+/* A full-width row of columns on the desk: forces a line break between groups. */
+.desk-row {
+	width: 100%;
+	display: flex;
+	flex-wrap: wrap;
+	align-items: flex-start;
+	gap: var(--gap-desk);
+}
+
+/* ---- Inside a window: the shared page pieces ----
+   .win-head      a page window's title row: big name on the left, actions right
+   .win-section   padded content block; stack several with dotted rules between
+   .section-cap   a labelled rule: "DETAILS ─────"
+   .problem       an error line ("! Couldn't save…"): ink, dashed box, never colour
+   .empty         the "nothing here yet" line of an empty list
+   .form-stack    a dialog's or form's fields, one under another */
+.win-head {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 10px 12px;
+	padding: 12px 14px;
+}
+.win-head h1 {
+	margin: 0;
+	font-size: 30px;
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+.win-head .end {
+	margin-left: auto;
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px;
+}
+.win-section {
+	padding: 16px 20px;
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+}
+.win-section + .win-section {
+	border-top: var(--line-dotted);
+}
+.section-cap {
+	margin: 0;
+	padding-bottom: 4px;
+	border-bottom: var(--line);
+	font-family: var(--font-ui);
+	font-size: var(--text-label);
+	font-weight: 400;
+	letter-spacing: 0.06em;
+	text-transform: uppercase;
+}
+.problem {
+	margin: 0;
+	padding: 6px 12px;
+	border: var(--line-w) dashed var(--rule);
+	font-family: var(--font-ui);
+	font-size: 15px;
+}
+.problem::before {
+	content: '! ';
+	font-weight: 700;
+}
+.empty {
+	margin: 0;
+	padding: 22px 14px;
+	font-family: var(--font-ui);
+	font-size: 16px;
+}
+.form-stack {
+	display: flex;
+	flex-direction: column;
+	gap: 14px;
+}
+.form-stack .pair {
+	display: grid;
+	grid-template-columns: 1fr 1fr;
+	gap: 14px;
+}
+.hint {
+	margin: 0;
+	font-family: var(--font-ui);
+	font-size: var(--text-label);
+}
+
+/* Big numbers with a caption under each ("88.5%  FOCUS SHARE"): Tracking's
+   totals, a season's "So far". Set --cols for how many sit in a row. */
+.stats {
+	display: grid;
+	grid-template-columns: repeat(var(--cols, 3), minmax(0, 1fr));
+	gap: 16px 18px;
+	padding: 16px 18px;
+}
+.stat {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	min-width: 0;
+	font-family: var(--font-ui);
+	color: var(--ink);
+	text-decoration: none;
+}
+.stat .n {
+	font-size: 34px;
+	font-weight: 700;
+	line-height: 1;
+	font-variant-numeric: tabular-nums;
+}
+.stat .cap {
+	font-size: var(--text-label);
+	letter-spacing: 0.06em;
+	text-transform: uppercase;
+}
+@media (max-width: 760px) {
+	.stats {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+}

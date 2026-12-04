@@ -43,21 +43,18 @@
 	import TableSortBar from './TableSortBar.svelte';
 	import { ariaSort } from '$lib/utils/tableSort';
 	import type { SvelteSet } from 'svelte/reactivity';
+	import { Pill } from '$lib/wb';
 
 	let {
 		actions,
 		showNode = false,
-		compact = false,
 		sort = $bindable(defaultActionSort),
 		selected = null
 	}: {
 		actions: ActionRow[];
 		showNode?: boolean;
-		/** Two columns for a narrow container: the node title moves under the
-		 *  action text, the status pill under the date. */
-		compact?: boolean;
 		sort?: SortState;
-		/** Shows a checkbox per row; checked rows' ids are kept here. Not in compact mode. */
+		/** Shows a checkbox per row; checked rows' ids are kept here. */
 		selected?: SvelteSet<number> | null;
 	} = $props();
 
@@ -68,15 +65,10 @@
 	}
 </script>
 
-<!-- container-type here so the tables below switch to their card layout
-     on the width of their container, not the viewport — ActionTable also lives
-     in the dashboard's narrow sidebar card. -->
-<div class="table-wrap" class:compact>
-	{#if !compact}
-		<TableSortBar columns={actionSortColumns(showNode)} bind:sort />
-	{/if}
+<div class="table-wrap">
+	<TableSortBar columns={actionSortColumns(showNode)} bind:sort />
 
-	<table class="action-table" class:compact>
+	<table class="kc-table">
 		<thead>
 			<tr>
 				{#if selected}
@@ -97,20 +89,18 @@
 						/>
 					</th>
 				{/if}
-				<th class="col-action" aria-sort={ariaSort(sort, 'action')}>
+				<th aria-sort={ariaSort(sort, 'action')}>
 					<SortHeader label="Action" sortKey="action" bind:sort />
 				</th>
-				{#if showNode && !compact}
+				{#if showNode}
 					<th class="col-node" aria-sort={ariaSort(sort, 'node')}>
 						<SortHeader label="Knowledge Node" sortKey="node" bind:sort />
 					</th>
 				{/if}
-				{#if !compact}
-					<th class="col-status" aria-sort={ariaSort(sort, 'status')}>
-						<SortHeader label="Status" sortKey="status" bind:sort />
-					</th>
-				{/if}
-				<th class="col-date" aria-sort={ariaSort(sort, 'date')}>
+				<th class="fit" aria-sort={ariaSort(sort, 'status')}>
+					<SortHeader label="Status" sortKey="status" bind:sort />
+				</th>
+				<th class="fit" aria-sort={ariaSort(sort, 'date')}>
 					<SortHeader label="Date" sortKey="date" dir="desc" align="right" bind:sort />
 				</th>
 			</tr>
@@ -118,32 +108,8 @@
 		<tbody>
 			{#each rows as action (action.Id)}
 				<tr onclick={() => goto(`/actions/${action.Id}`)}>
-					{#if compact}
-						<td class="col-action">
-							<a href="/actions/{action.Id}">{action.ActionText}</a>
-							{#if showNode}
-								<a
-									href="/nodes/{action.KnowledgeNodeId}"
-									onclick={(e) => e.stopPropagation()}
-									class="node-line">{action.KnowledgeNodeTitle}</a
-								>
-							{/if}
-						</td>
-						<td class="col-date">
-							<span class="muted"
-								>{new Date(action.CompletedAt ?? action.CreatedAt).toLocaleDateString()}</span
-							>
-							<span
-								class="tag-pill"
-								class:open={action.Status === 'Open'}
-								class:completed={action.Status === 'Completed'}
-							>
-								{statusLabel(action.Status)}
-							</span>
-						</td>
-					{:else}
 					{#if selected}
-						<td class="col-select" data-label="Select" onclick={(e) => e.stopPropagation()}>
+						<td class="col-select" onclick={(e) => e.stopPropagation()}>
 							<input
 								type="checkbox"
 								aria-label="Select {action.ActionText}"
@@ -152,31 +118,20 @@
 							/>
 						</td>
 					{/if}
-						<td class="col-action">
-							<a href="/actions/{action.Id}">{action.ActionText}</a>
-						</td>
-						{#if showNode}
-							<td class="col-node" data-label="Knowledge Node">
-								<a
-									href="/nodes/{action.KnowledgeNodeId}"
-									onclick={(e) => e.stopPropagation()}
-									class="muted">{action.KnowledgeNodeTitle}</a
-								>
-							</td>
-						{/if}
-						<td class="col-status" data-label="Status">
-							<span
-								class="tag-pill"
-								class:open={action.Status === 'Open'}
-								class:completed={action.Status === 'Completed'}
+					<td class="col-action main"><a href="/actions/{action.Id}">{action.ActionText}</a></td>
+					{#if showNode}
+						<td class="col-node" data-label="Knowledge Node">
+							<a href="/nodes/{action.KnowledgeNodeId}" onclick={(e) => e.stopPropagation()}
+								>{action.KnowledgeNodeTitle}</a
 							>
-								{statusLabel(action.Status)}
-							</span>
-						</td>
-						<td class="col-date muted" data-label="Date">
-							{new Date(action.CompletedAt ?? action.CreatedAt).toLocaleDateString()}
 						</td>
 					{/if}
+					<td class="fit" data-label="Status">
+						<Pill size="sm" status={statusLabel(action.Status)}>{statusLabel(action.Status)}</Pill>
+					</td>
+					<td class="num" data-label="Date">
+						{new Date(action.CompletedAt ?? action.CreatedAt).toLocaleDateString()}
+					</td>
 				</tr>
 			{/each}
 		</tbody>
@@ -184,68 +139,13 @@
 </div>
 
 <style>
-	.table-wrap {
-		container: kc-table / inline-size;
-	}
-	/* The compact layout is built for a narrow container, so it opts out of the
-	   card fallback below by not being a query container at all — the
-	   `@container kc-table` rules then have nothing to match against. */
-	.table-wrap.compact {
-		container-type: normal;
-	}
-	.action-table {
-		width: 100%;
-		border-collapse: collapse;
-		table-layout: fixed;
-	}
-	.action-table th {
-		text-align: left;
-		font-size: 0.8rem;
-		color: var(--text-muted);
-		font-weight: 600;
-		/* No padding: the SortHeader button inside fills the cell and carries it. */
-		padding: 0;
-		border-bottom: 1px solid var(--border);
-	}
-	.action-table td {
-		padding: 0.5rem 0.75rem;
-		border-bottom: 1px solid var(--border);
-		vertical-align: middle;
-	}
-	.action-table tbody tr {
-		cursor: pointer;
-	}
-	.action-table tbody tr:hover {
-		background: var(--bg-hover);
-	}
-	/* col-action has no explicit width: with table-layout:fixed, it's the only
-	   column without one, so it absorbs whatever space the others don't claim. */
-	.col-action a {
-		display: block;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-		color: var(--text);
-	}
-	.col-action a:hover {
-		text-decoration: none;
-	}
-	.col-select {
-		width: 2.25rem;
-		padding-left: 0.5rem !important;
-		padding-right: 0 !important;
-		text-align: center;
-	}
-	th.col-select {
-		padding: 0 0 0 0.5rem;
-	}
-	.col-select input {
-		width: auto;
-		margin: 0;
-		cursor: pointer;
+	.col-action {
+		max-width: 0;
 	}
 	.col-node {
-		width: 160px;
+		width: 28%;
+		max-width: 0;
+		font-size: 15px;
 	}
 	.col-node a {
 		display: block;
@@ -253,103 +153,10 @@
 		text-overflow: ellipsis;
 		white-space: nowrap;
 	}
-	.col-status {
-		width: 110px;
-	}
-	.col-date {
-		width: 90px;
-		white-space: nowrap;
-		text-align: right;
-	}
-
-	/* Compact: two columns, each stacking a second muted line, so the whole
-	   table fits a sidebar card that can't seat four columns. */
-	.action-table.compact {
-		table-layout: auto;
-	}
-	.action-table.compact .col-action {
-		max-width: 0;
-	}
-	.action-table.compact .col-action a {
-		display: block;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-	}
-	.action-table.compact .node-line {
-		color: var(--text-muted);
-		font-size: 0.8rem;
-		margin-top: 0.15rem;
-	}
-	.action-table.compact .col-date {
-		width: 1%;
-		padding-left: 1rem;
-		text-align: right;
-		vertical-align: top;
-	}
-	.action-table.compact .col-date .muted {
-		display: block;
-	}
-	.action-table.compact .col-date .tag-pill {
-		margin-top: 0.25rem;
-	}
-
 	@container kc-table (max-width: 640px) {
-		.action-table thead {
-			display: none;
-		}
-		.action-table,
-		.action-table tbody,
-		.action-table tr,
-		.action-table td {
-			display: block;
-			width: 100%;
-		}
-		.action-table tr {
-			border: 1px solid var(--border);
-			border-radius: var(--radius);
-			padding: 0.75rem 0.85rem;
-			margin-bottom: 0.6rem;
-		}
-		.action-table td {
-			border-bottom: none;
-			padding: 0.3rem 0;
-		}
-		.col-action {
-			padding-bottom: 0.5rem !important;
-			border-bottom: 1px solid var(--border) !important;
-			margin-bottom: 0.35rem;
-		}
-		.col-action a {
-			white-space: normal;
-			overflow: visible;
-			font-weight: 600;
-		}
-		.action-table td:not(.col-action) {
-			display: flex;
-			align-items: center;
-			justify-content: space-between;
-			text-align: left;
-			gap: 0.75rem;
-		}
+		.col-action,
 		.col-node {
-			/* Flex items don't shrink below their content's min-content width by
-			   default — without this, a long nowrap node title (from the desktop
-			   ellipsis rule) forces the whole card, and the grid track it sits
-			   in, wider than the viewport. */
-			min-width: 0;
-		}
-		.col-node a {
-			white-space: normal;
-			overflow: visible;
-			text-align: right;
-		}
-		.action-table td::before {
-			content: attr(data-label);
-			font-size: 0.75rem;
-			color: var(--text-muted);
-			font-weight: 600;
-			flex-shrink: 0;
+			max-width: none;
 		}
 	}
 </style>
