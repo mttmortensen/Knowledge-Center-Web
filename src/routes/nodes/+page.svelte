@@ -10,6 +10,8 @@
 	import type { Domain, KnowledgeNode } from '$lib/types/api';
 	import KnowledgeNodeTable, { type TickTotals } from '$lib/components/KnowledgeNodeTable.svelte';
 	import FilterBar from '$lib/components/FilterBar.svelte';
+	import BulkBar, { runBulk } from '$lib/components/BulkBar.svelte';
+	import { SvelteSet } from 'svelte/reactivity';
 	import {
 		ANY,
 		ARCHIVED,
@@ -100,8 +102,51 @@
 		)
 	);
 
-	async function load() {
-		loading = true;
+	// Bulk edits only touch what the filters show, so a hidden row is never changed by surprise.
+	const selected = new SvelteSet<number>();
+	const selectedShown = $derived(visibleNodes.filter((n) => selected.has(n.Id)));
+	let bulkBusy = $state(false);
+	let bulkNotice = $state('');
+	let bulkStatus = $state('');
+
+	async function bulk(verb: string, targets: KnowledgeNode[], run: (id: number) => Promise<unknown>) {
+		if (targets.length === 0) return;
+		bulkBusy = true;
+		bulkNotice = '';
+		error = '';
+		const { done, failed } = await runBulk(targets.map((n) => n.Id), run);
+		for (const id of done) selected.delete(id);
+		bulkNotice = `${verb} ${done.length} ${done.length === 1 ? 'node' : 'nodes'}.`;
+		if (failed.length) error = `${failed.length} couldn't be ${verb.toLowerCase()}: ${failed[0].reason}`;
+		await load(false);
+		bulkBusy = false;
+	}
+
+	function setStatusSelected() {
+		const status = bulkStatus;
+		bulkStatus = '';
+		if (!status) return;
+		bulk(`Marked ${status}:`, selectedShown.filter((n) => n.Status !== status), (id) =>
+			knowledgeNodesApi.update(id, { Status: status })
+		);
+	}
+	const archiveSelected = () =>
+		bulk('Archived', selectedShown.filter((n) => !n.IsArchived), (id) => knowledgeNodesApi.archive(id));
+	const unarchiveSelected = () =>
+		bulk('Unarchived', selectedShown.filter((n) => n.IsArchived), (id) => knowledgeNodesApi.unarchive(id));
+	function deleteSelected() {
+		const n = selectedShown.length;
+		if (
+			!confirm(
+				`Permanently delete ${n} ${n === 1 ? 'knowledge node' : 'knowledge nodes'} and all their log entries and actions? This cannot be undone.`
+			)
+		)
+			return;
+		bulk('Deleted', selectedShown, (id) => knowledgeNodesApi.delete(id));
+	}
+
+	async function load(showSpinner = true) {
+		loading = showSpinner;
 		error = '';
 		try {
 			const [domainsResult, nodesResult, logs, openActions, completedActions, learnSessions, timers] = await Promise.all([
@@ -259,6 +304,31 @@
 			total={nodePool.length}
 			itemLabel="nodes"
 		/>
+		{#if bulkNotice}
+			<p class="muted bulk-notice">{bulkNotice}</p>
+		{/if}
+		<BulkBar
+			count={selectedShown.length}
+			shown={visibleNodes.length}
+			itemLabel="knowledge nodes"
+			busy={bulkBusy}
+			onselectall={() => visibleNodes.forEach((n) => selected.add(n.Id))}
+			onclear={() => selected.clear()}
+		>
+			<select aria-label="Set status" bind:value={bulkStatus} onchange={setStatusSelected} disabled={bulkBusy}>
+				<option value="">Set status…</option>
+				<option>Exploring</option>
+				<option>Learning</option>
+				<option>Mastered</option>
+			</select>
+			{#if selectedShown.some((n) => !n.IsArchived)}
+				<button type="button" onclick={archiveSelected} disabled={bulkBusy}>Archive</button>
+			{/if}
+			{#if selectedShown.some((n) => n.IsArchived)}
+				<button type="button" onclick={unarchiveSelected} disabled={bulkBusy}>Unarchive</button>
+			{/if}
+			<button type="button" class="danger" onclick={deleteSelected} disabled={bulkBusy}>Delete</button>
+		</BulkBar>
 		{#if groups.length === 0}
 			<div class="empty-state">No knowledge nodes match these filters.</div>
 		{:else}
@@ -280,7 +350,7 @@
 						<span class="group-count muted">{group.nodes.length}</span>
 					</div>
 					{#if !collapsed[group.domain.DomainId]}
-						<KnowledgeNodeTable nodes={group.nodes} {logCounts} {actionCounts} {learnCounts} {tickTotals} />
+						<KnowledgeNodeTable nodes={group.nodes} {logCounts} {actionCounts} {learnCounts} {tickTotals} {selected} />
 					{/if}
 				</section>
 			{/each}
@@ -291,6 +361,10 @@
 <style>
 	.group {
 		margin-bottom: 2rem;
+	}
+	.bulk-notice {
+		margin: 0 0 0.5rem;
+		font-size: 0.85rem;
 	}
 	.group-header-row {
 		display: flex;

@@ -3,6 +3,8 @@
 	import { actionsApi } from '$lib/api/actions';
 	import ActionTable from '$lib/components/ActionTable.svelte';
 	import FilterBar from '$lib/components/FilterBar.svelte';
+	import BulkBar, { runBulk } from '$lib/components/BulkBar.svelte';
+	import { SvelteSet } from 'svelte/reactivity';
 	import { ANY, matchesQuery, matchesSelect, type FilterSelect } from '$lib/utils/tableFilter';
 	import type { KnowledgeNode, ActionItem } from '$lib/types/api';
 	import { onMount } from 'svelte';
@@ -73,8 +75,38 @@
 			.sort((a, b) => a.node.Title.localeCompare(b.node.Title));
 	});
 
-	async function load() {
-		loading = true;
+	// Bulk edits only touch what the filters show, so a hidden row is never changed by surprise.
+	const selected = new SvelteSet<number>();
+	const selectedShown = $derived(visibleActions.filter((a) => selected.has(a.Id)));
+	let bulkBusy = $state(false);
+	let bulkNotice = $state('');
+
+	async function bulk(verb: string, targets: ActionItem[], run: (id: number) => Promise<unknown>) {
+		if (targets.length === 0) return;
+		bulkBusy = true;
+		bulkNotice = '';
+		error = '';
+		const { done, failed } = await runBulk(targets.map((a) => a.Id), run);
+		for (const id of done) selected.delete(id);
+		bulkNotice = `${verb} ${done.length} ${done.length === 1 ? 'action' : 'actions'}.`;
+		if (failed.length) error = `${failed.length} couldn't be ${verb.toLowerCase()}: ${failed[0].reason}`;
+		await load(false);
+		bulkBusy = false;
+	}
+
+	// No follow-up note here; add one later from the action's page.
+	const completeSelected = () =>
+		bulk('Completed', selectedShown.filter((a) => a.Status === 'Open'), (id) => actionsApi.complete(id));
+	const reopenSelected = () =>
+		bulk('Reopened', selectedShown.filter((a) => a.Status === 'Completed'), (id) => actionsApi.reopen(id));
+	function deleteSelected() {
+		const n = selectedShown.length;
+		if (!confirm(`Permanently delete ${n} ${n === 1 ? 'action' : 'actions'}? This cannot be undone.`)) return;
+		bulk('Deleted', selectedShown, (id) => actionsApi.delete(id));
+	}
+
+	async function load(showSpinner = true) {
+		loading = showSpinner;
 		error = '';
 		try {
 			const [nodes, openActions, completedActions] = await Promise.all([
@@ -125,6 +157,23 @@
 			total={knownActions.length}
 			itemLabel="actions"
 		/>
+		{#if bulkNotice}
+			<p class="muted bulk-notice">{bulkNotice}</p>
+		{/if}
+		<BulkBar
+			count={selectedShown.length}
+			shown={visibleActions.length}
+			itemLabel="actions"
+			busy={bulkBusy}
+			onselectall={() => visibleActions.forEach((a) => selected.add(a.Id))}
+			onclear={() => selected.clear()}
+		>
+			<button type="button" class="primary" onclick={completeSelected}
+				disabled={bulkBusy || !selectedShown.some((a) => a.Status === 'Open')}>Mark complete</button>
+			<button type="button" onclick={reopenSelected}
+				disabled={bulkBusy || !selectedShown.some((a) => a.Status === 'Completed')}>Reopen</button>
+			<button type="button" class="danger" onclick={deleteSelected} disabled={bulkBusy}>Delete</button>
+		</BulkBar>
 		{#if groups.length === 0}
 			<div class="empty-state">No actions match these filters.</div>
 		{:else}
@@ -146,7 +195,7 @@
 						<span class="group-count muted">{group.actions.length}</span>
 					</div>
 					{#if !collapsed[group.node.Id]}
-						<ActionTable actions={group.actions} />
+						<ActionTable actions={group.actions} {selected} />
 					{/if}
 				</section>
 			{/each}
@@ -157,6 +206,10 @@
 <style>
 	.group {
 		margin-bottom: 2rem;
+	}
+	.bulk-notice {
+		margin: 0 0 0.5rem;
+		font-size: 0.85rem;
 	}
 	.group-header-row {
 		display: flex;

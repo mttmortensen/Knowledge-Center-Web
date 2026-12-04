@@ -56,6 +56,7 @@
 	import SortHeader from './SortHeader.svelte';
 	import TableSortBar from './TableSortBar.svelte';
 	import { ariaSort } from '$lib/utils/tableSort';
+	import type { SvelteSet } from 'svelte/reactivity';
 
 	let {
 		nodes,
@@ -63,7 +64,8 @@
 		actionCounts,
 		learnCounts,
 		tickTotals = new Map(),
-		sort = $bindable(defaultNodeSort)
+		sort = $bindable(defaultNodeSort),
+		selected = null
 	}: {
 		nodes: KnowledgeNodeInline[];
 		logCounts: Map<number, number>;
@@ -73,6 +75,8 @@
 		/** Completed focus timers and their seconds per node. */
 		tickTotals?: TickTotals;
 		sort?: SortState;
+		/** Shows a checkbox per row; checked rows' ids are kept here. */
+		selected?: SvelteSet<number> | null;
 	} = $props();
 
 	const rows = $derived(
@@ -96,6 +100,24 @@
 	<table class="node-table">
 		<thead>
 			<tr>
+				{#if selected}
+					<th class="col-select">
+						<input
+							type="checkbox"
+							aria-label="Select all in this table"
+							checked={rows.length > 0 && rows.every((r) => selected.has(r.Id))}
+							{@attach (el) => {
+								el.indeterminate = rows.some((r) => selected.has(r.Id)) && !rows.every((r) => selected.has(r.Id));
+							}}
+							onchange={(e) => {
+								for (const r of rows) {
+									if (e.currentTarget.checked) selected.add(r.Id);
+									else selected.delete(r.Id);
+								}
+							}}
+						/>
+					</th>
+				{/if}
 				<th class="col-title" aria-sort={ariaSort(sort, 'title')}>
 					<SortHeader label="Title" sortKey="title" bind:sort />
 				</th>
@@ -128,6 +150,16 @@
 		<tbody>
 			{#each rows as node (node.Id)}
 				<tr onclick={() => goto(`/nodes/${node.Id}`)}>
+					{#if selected}
+						<td class="col-select" data-label="Select" onclick={(e) => e.stopPropagation()}>
+							<input
+								type="checkbox"
+								aria-label="Select {node.Title}"
+								checked={selected.has(node.Id)}
+								onchange={(e) => (e.currentTarget.checked ? selected.add(node.Id) : selected.delete(node.Id))}
+							/>
+						</td>
+					{/if}
 					<td class="col-title">
 						<a href="/nodes/{node.Id}">{node.Title}</a>
 					</td>
@@ -183,6 +215,20 @@
 		padding: 0.5rem 0.75rem;
 		border-bottom: 1px solid var(--border);
 		vertical-align: middle;
+	}
+	.col-select {
+		width: 2.25rem;
+		padding-left: 0.5rem !important;
+		padding-right: 0 !important;
+		text-align: center;
+	}
+	th.col-select {
+		padding: 0 0 0 0.5rem;
+	}
+	.col-select input {
+		width: auto;
+		margin: 0;
+		cursor: pointer;
 	}
 	.node-table tbody tr {
 		cursor: pointer;

@@ -42,12 +42,14 @@
 	import SortHeader from './SortHeader.svelte';
 	import TableSortBar from './TableSortBar.svelte';
 	import { ariaSort } from '$lib/utils/tableSort';
+	import type { SvelteSet } from 'svelte/reactivity';
 
 	let {
 		actions,
 		showNode = false,
 		compact = false,
-		sort = $bindable(defaultActionSort)
+		sort = $bindable(defaultActionSort),
+		selected = null
 	}: {
 		actions: ActionRow[];
 		showNode?: boolean;
@@ -55,6 +57,8 @@
 		 *  action text, the status pill under the date. */
 		compact?: boolean;
 		sort?: SortState;
+		/** Shows a checkbox per row; checked rows' ids are kept here. Not in compact mode. */
+		selected?: SvelteSet<number> | null;
 	} = $props();
 
 	const rows = $derived(sortActions(actions, sort));
@@ -75,6 +79,24 @@
 	<table class="action-table" class:compact>
 		<thead>
 			<tr>
+				{#if selected}
+					<th class="col-select">
+						<input
+							type="checkbox"
+							aria-label="Select all in this table"
+							checked={rows.length > 0 && rows.every((r) => selected.has(r.Id))}
+							{@attach (el) => {
+								el.indeterminate = rows.some((r) => selected.has(r.Id)) && !rows.every((r) => selected.has(r.Id));
+							}}
+							onchange={(e) => {
+								for (const r of rows) {
+									if (e.currentTarget.checked) selected.add(r.Id);
+									else selected.delete(r.Id);
+								}
+							}}
+						/>
+					</th>
+				{/if}
 				<th class="col-action" aria-sort={ariaSort(sort, 'action')}>
 					<SortHeader label="Action" sortKey="action" bind:sort />
 				</th>
@@ -120,6 +142,16 @@
 							</span>
 						</td>
 					{:else}
+					{#if selected}
+						<td class="col-select" data-label="Select" onclick={(e) => e.stopPropagation()}>
+							<input
+								type="checkbox"
+								aria-label="Select {action.ActionText}"
+								checked={selected.has(action.Id)}
+								onchange={(e) => (e.currentTarget.checked ? selected.add(action.Id) : selected.delete(action.Id))}
+							/>
+						</td>
+					{/if}
 						<td class="col-action">
 							<a href="/actions/{action.Id}">{action.ActionText}</a>
 						</td>
@@ -197,6 +229,20 @@
 	}
 	.col-action a:hover {
 		text-decoration: none;
+	}
+	.col-select {
+		width: 2.25rem;
+		padding-left: 0.5rem !important;
+		padding-right: 0 !important;
+		text-align: center;
+	}
+	th.col-select {
+		padding: 0 0 0 0.5rem;
+	}
+	.col-select input {
+		width: auto;
+		margin: 0;
+		cursor: pointer;
 	}
 	.col-node {
 		width: 160px;
