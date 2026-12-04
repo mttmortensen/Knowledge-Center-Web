@@ -8,6 +8,7 @@
 	import { auth } from '$lib/stores/auth.svelte';
 	import { linkEntries } from '$lib/learn/parse';
 	import LearnSheet from '$lib/components/learn/LearnSheet.svelte';
+	import TopicSelect, { topicsFrom } from '$lib/components/learn/TopicSelect.svelte';
 	import type { KnowledgeNode, LearnEntry, LearnSessionDetails } from '$lib/types/api';
 
 	const sessionId = $derived(Number(page.params.id));
@@ -15,6 +16,7 @@
 	let session = $state<LearnSessionDetails | null>(null);
 	let entries = $state<LearnEntry[]>([]);
 	let nodes = $state<KnowledgeNode[]>([]);
+	let topics = $state<string[] | null>(null);
 	let loading = $state(true);
 	let error = $state('');
 	let openOnly = $state(false);
@@ -68,6 +70,14 @@
 				return;
 			}
 		}
+		if (field === 'topic' && topics === null) {
+			try {
+				topics = topicsFrom(await learnApi.getSessions());
+			} catch (err) {
+				error = describeError(err, 'Failed to load topics.');
+				return;
+			}
+		}
 		fieldDraft =
 			field === 'title'
 				? session.Title
@@ -94,6 +104,7 @@
 			);
 			// Keep the sheet's live entries; only the header fields changed.
 			session = { ...updated, Entries: entries };
+			if (field === 'topic' && updated.Topic) topics = topicsFrom([...(topics ?? []).map((Topic) => ({ Topic })), updated]);
 		} catch (err) {
 			error = describeError(err, 'Failed to update session.');
 		}
@@ -168,17 +179,9 @@
 
 			<div class="meta muted">
 				{#if editingField === 'topic'}
-					<input
-						class="meta-input"
-						type="text"
-						maxlength="200"
-						placeholder="Topic"
-						aria-label="Topic"
-						bind:value={fieldDraft}
-						onblur={commitField}
-						onkeydown={onFieldKey}
-						use:focusOnMount
-					/>
+					<span class="meta-topic">
+						<TopicSelect bind:value={fieldDraft} topics={topics ?? []} autofocus ondone={commitField} />
+					</span>
 				{:else}
 					<button type="button" class="inline-edit" onclick={() => startField('topic')} disabled={auth.isDemo}>
 						{session.Topic || 'No topic'}
@@ -264,7 +267,9 @@
 		align-items: center;
 		gap: 0.4rem;
 	}
-	.meta-input {
+	.meta-input,
+	.meta-topic :global(select),
+	.meta-topic :global(input) {
 		width: auto;
 		min-width: 12rem;
 		padding: 0.15rem 0.4rem;
