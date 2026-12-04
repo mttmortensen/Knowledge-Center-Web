@@ -244,6 +244,8 @@ export interface TrackingCheckIn {
 	Day: string;
 	Note: string | null;
 	CreatedAt: string;
+	/** The timer whose saving made this Tick (deleting the timer deletes it); null when ticked by hand. */
+	SessionId?: number | null;
 }
 
 /** All-time tracking on a node, from GET /knowledge-nodes/{id}. */

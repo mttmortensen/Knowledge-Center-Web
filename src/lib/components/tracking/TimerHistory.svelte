@@ -26,7 +26,7 @@
 	const ranToZero = (s: TrackingSession) => s.FocusedSeconds >= s.PlannedMinutes * 60;
 
 	async function remove(s: TrackingSession) {
-		if (!confirm(`Delete this ${formatMinutes(s.FocusedSeconds)} timer?`)) return;
+		if (!confirm(`Delete this ${formatMinutes(s.FocusedSeconds)} timer? The Tick it made when it was saved goes too.`)) return;
 		error = '';
 		try {
 			await trackingApi.deleteSession(s.SessionId);
