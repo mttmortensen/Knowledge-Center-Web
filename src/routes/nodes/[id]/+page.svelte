@@ -17,6 +17,8 @@
 	import ActionTable, { openFirstActionSort, sortActions } from '$lib/components/ActionTable.svelte';
 	import MetaPanel, { type MetaRow } from '$lib/components/MetaPanel.svelte';
 	import Pagination from '$lib/components/Pagination.svelte';
+	import BulkBar, { runBulk } from '$lib/components/BulkBar.svelte';
+	import { SvelteSet } from 'svelte/reactivity';
 	import PromoteNodeDialog from '$lib/components/PromoteNodeDialog.svelte';
 	import type {
 		Domain,
@@ -157,6 +159,51 @@
 		return `${sessions.length} ${sessions.length === 1 ? 'session' : 'sessions'} · ${open} open ${open === 1 ? 'question' : 'questions'}`;
 	}
 
+	// Open first, newest first; then completed, most recently completed first.
+	function orderActions(open: ActionItem[], completed: ActionItem[]): ActionItem[] {
+		const time = (a: ActionItem) => new Date(a.CompletedAt ?? a.CreatedAt).getTime();
+		return [...[...open].sort((a, b) => time(b) - time(a)), ...[...completed].sort((a, b) => time(b) - time(a))];
+	}
+
+	// Checked actions, across every page of the table.
+	const selectedActions = new SvelteSet<number>();
+	const selectedActionRows = $derived(actions.filter((a) => selectedActions.has(a.Id)));
+	let bulkBusy = $state(false);
+	let bulkNotice = $state('');
+
+	async function bulkActions(verb: string, targets: ActionItem[], run: (id: number) => Promise<unknown>) {
+		if (targets.length === 0) return;
+		bulkBusy = true;
+		bulkNotice = '';
+		error = '';
+		const { done, failed } = await runBulk(targets.map((a) => a.Id), run);
+		for (const id of done) selectedActions.delete(id);
+		bulkNotice = `${verb} ${done.length} ${done.length === 1 ? 'action' : 'actions'}.`;
+		if (failed.length) error = `${failed.length} couldn't be ${verb.toLowerCase()}: ${failed[0].reason}`;
+		try {
+			const [open, completed] = await Promise.all([
+				actionsApi.getOpenForNode(nodeId),
+				actionsApi.getCompletedForNode(nodeId)
+			]);
+			actions = orderActions(open, completed);
+			if (actionsPage > actionsTotalPages) actionsPage = actionsTotalPages;
+		} catch (err) {
+			error = err instanceof Error ? err.message : 'Failed to reload actions.';
+		}
+		bulkBusy = false;
+	}
+
+	// No follow-up note here; add one later from the action's page.
+	const completeSelectedActions = () =>
+		bulkActions('Completed', selectedActionRows.filter((a) => a.Status === 'Open'), (id) => actionsApi.complete(id));
+	const reopenSelectedActions = () =>
+		bulkActions('Reopened', selectedActionRows.filter((a) => a.Status === 'Completed'), (id) => actionsApi.reopen(id));
+	function deleteSelectedActions() {
+		const n = selectedActionRows.length;
+		if (!confirm(`Permanently delete ${n} ${n === 1 ? 'action' : 'actions'}? This cannot be undone.`)) return;
+		bulkActions('Deleted', selectedActionRows, (id) => actionsApi.delete(id));
+	}
+
 	async function load() {
 		loading = true;
 		error = '';
@@ -183,16 +230,7 @@
 			logs = [...logsResult].sort(
 				(a, b) => new Date(b.EntryDate).getTime() - new Date(a.EntryDate).getTime()
 			);
-			actions = [
-				...[...openActionsResult].sort(
-					(a, b) => new Date(b.CreatedAt).getTime() - new Date(a.CreatedAt).getTime()
-				),
-				...[...completedActionsResult].sort(
-					(a, b) =>
-						new Date(b.CompletedAt ?? b.CreatedAt).getTime() -
-						new Date(a.CompletedAt ?? a.CreatedAt).getTime()
-				)
-			];
+			actions = orderActions(openActionsResult, completedActionsResult);
 			editTitle = node.Title;
 			editType = node.NodeType;
 			editDescription = node.Description;
@@ -464,7 +502,24 @@
 				{#if actions.length === 0}
 					<div class="empty-state">No actions yet.</div>
 				{:else}
-					<ActionTable actions={pagedActions} bind:sort={actionSort} />
+					{#if bulkNotice}
+						<p class="muted bulk-notice">{bulkNotice}</p>
+					{/if}
+					<BulkBar
+						count={selectedActionRows.length}
+						shown={actions.length}
+						itemLabel="actions"
+						busy={bulkBusy}
+						onselectall={() => actions.forEach((a) => selectedActions.add(a.Id))}
+						onclear={() => selectedActions.clear()}
+					>
+						<button type="button" class="primary" onclick={completeSelectedActions}
+							disabled={bulkBusy || !selectedActionRows.some((a) => a.Status === 'Open')}>Mark complete</button>
+						<button type="button" onclick={reopenSelectedActions}
+							disabled={bulkBusy || !selectedActionRows.some((a) => a.Status === 'Completed')}>Reopen</button>
+						<button type="button" class="danger" onclick={deleteSelectedActions} disabled={bulkBusy}>Delete</button>
+					</BulkBar>
+					<ActionTable actions={pagedActions} bind:sort={actionSort} selected={selectedActions} />
 					<Pagination
 						bind:page={actionsPage}
 						totalPages={actionsTotalPages}
@@ -597,6 +652,10 @@
 </div>
 
 <style>
+	.bulk-notice {
+		margin: 0 0 0.5rem;
+		font-size: 0.85rem;
+	}
 	.node-description {
 		white-space: pre-wrap;
 		margin: 0 0 1.25rem;
