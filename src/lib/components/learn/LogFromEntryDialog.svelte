@@ -3,13 +3,15 @@
 	import TagPicker from '$lib/components/TagPicker.svelte';
 	import { logEntriesApi } from '$lib/api/logEntries';
 	import { knowledgeNodesApi } from '$lib/api/knowledgeNodes';
+	import { domainsApi } from '$lib/api/domains';
 	import { renderMarkdown } from '$lib/learn/render';
-	import type { KnowledgeNode, LogEntry } from '$lib/types/api';
+	import type { Domain, KnowledgeNode, LogEntry } from '$lib/types/api';
 
 	// Turns one Learn entry into a Log under a knowledge node. The entry's
 	// markdown (minus its ?? / @answers marker) becomes the log content as-is;
-	// the dialog only asks for a title and tags. A session already linked to a
-	// node files the log there; otherwise a node has to be picked here.
+	// the dialog asks for a title, tags and the node. The node starts as the
+	// session's, but any node can be picked: an entry is sometimes worth
+	// keeping under a different one.
 
 	let {
 		nodeId,
@@ -29,27 +31,39 @@
 	let tagIds = $state<number[]>([]);
 	let pickedNodeId = $state('0');
 	let nodes = $state<KnowledgeNode[]>([]);
+	let domains = $state<Domain[]>([]);
 	let saving = $state(false);
 	let error = $state('');
 
-	const targetNodeId = $derived(nodeId ?? Number(pickedNodeId));
+	const targetNodeId = $derived(Number(pickedNodeId));
+
+	const nodeGroups = $derived.by(() => {
+		const byDomain = new Map<number, KnowledgeNode[]>();
+		for (const node of nodes) byDomain.set(node.DomainId, [...(byDomain.get(node.DomainId) ?? []), node]);
+		return [...byDomain.entries()]
+			.map(([domainId, members]) => ({
+				label: domains.find((d) => d.DomainId === domainId)?.DomainName ?? `Domain ${domainId}`,
+				nodes: members.sort((a, b) => a.Title.localeCompare(b.Title))
+			}))
+			.sort((a, b) => a.label.localeCompare(b.label));
+	});
 
 	export async function open(id: number, body: string) {
 		entryId = id;
 		content = body;
 		title = '';
 		tagIds = [];
-		pickedNodeId = '0';
+		pickedNodeId = String(nodeId ?? 0);
 		error = '';
 		dialog?.showModal();
 		await tick();
 		titleInput?.focus();
 
-		if (nodeId === null && nodes.length === 0) {
+		if (nodes.length === 0) {
 			try {
-				nodes = (await knowledgeNodesApi.getAll())
-					.filter((n) => !n.IsArchived)
-					.sort((a, b) => a.Title.localeCompare(b.Title));
+				const [allNodes, allDomains] = await Promise.all([knowledgeNodesApi.getAll(), domainsApi.getAll()]);
+				nodes = allNodes.filter((n) => !n.IsArchived);
+				domains = allDomains;
 			} catch (err) {
 				error = err instanceof Error ? err.message : 'Failed to load knowledge nodes.';
 			}
@@ -109,17 +123,25 @@
 		</div>
 
 		<div class="field">
-			<span class="label">Knowledge node</span>
-			{#if nodeId !== null}
-				<a class="node" href="/nodes/{nodeId}" target="_blank" rel="noopener">{nodeTitle ?? `Node ${nodeId}`}</a>
-			{:else}
-				<select aria-label="Knowledge node" bind:value={pickedNodeId}>
-					<option value="0">Pick a knowledge node…</option>
-					{#each nodes as node (node.Id)}
-						<option value={String(node.Id)}>{node.Title}</option>
-					{/each}
-				</select>
+			<label for="log-node">Knowledge node</label>
+			<select id="log-node" bind:value={pickedNodeId}>
+				<option value="0">Pick a knowledge node…</option>
+				{#if nodeId !== null && nodes.length === 0}
+					<!-- Until the list loads, the session's node is the only choice. -->
+					<option value={String(nodeId)}>{nodeTitle ?? `Node ${nodeId}`}</option>
+				{/if}
+				{#each nodeGroups as group (group.label)}
+					<optgroup label={group.label}>
+						{#each group.nodes as node (node.Id)}
+							<option value={String(node.Id)}>{node.Title}{node.Id === nodeId ? ' (this session)' : ''}</option>
+						{/each}
+					</optgroup>
+				{/each}
+			</select>
+			{#if nodeId === null}
 				<p class="hint">This session isn't linked to a knowledge node, so pick one for the log.</p>
+			{:else if targetNodeId !== nodeId && targetNodeId}
+				<p class="hint">Filed under a different node than the session's.</p>
 			{/if}
 		</div>
 
@@ -169,9 +191,6 @@
 		margin-bottom: 0.35rem;
 		font-size: 0.85rem;
 		color: var(--text-muted);
-	}
-	.node {
-		font-weight: 600;
 	}
 	.hint {
 		margin: 0.3rem 0 0;
