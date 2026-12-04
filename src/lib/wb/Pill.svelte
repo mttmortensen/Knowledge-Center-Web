@@ -32,7 +32,7 @@
 		role?: string;
 		/** Action status or season state: Open, Closed, Stopped early, Active, Planned, Ended. */
 		status?: string;
-		/** Blink (open question, timer that needs you). */
+		/** Blink (a timer that needs you). Open questions always blink. */
 		blink?: boolean;
 		size?: 'sm' | 'md' | 'lg';
 		title?: string;
@@ -78,7 +78,8 @@
 	);
 </script>
 
-<span class="pill {resolved} {size}" class:wb-blink={blink} {title}>{@render children()}</span>
+<!-- An open question needs you, so it blinks (alarm only ever blinks). -->
+<span class="pill {resolved} {size}" class:wb-blink={blink || resolved === 'question'} {title}>{@render children()}</span>
 
 <style>
 	.pill {

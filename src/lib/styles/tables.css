@@ -150,25 +150,34 @@
 		display: block;
 		width: 100%;
 	}
+	/* A card: the title across the top (no label), then the other fields as
+	   short "LABEL value" pairs that wrap; the select box sits in the corner. */
 	.kc-table tr {
-		padding: 10px 14px;
+		position: relative;
+		display: flex;
+		flex-wrap: wrap;
+		align-items: baseline;
+		gap: 4px 16px;
+		padding: 12px 14px;
 		border-bottom: var(--line-dotted);
 	}
 	.kc-table tbody tr:last-child {
 		border-bottom: 0;
 	}
 	.kc-table td {
+		width: auto;
 		height: auto;
-		padding: 2px 0;
+		padding: 0;
 		border-bottom: 0;
 		text-align: left;
 	}
 	.kc-table td[data-label] {
-		display: flex;
-		justify-content: space-between;
+		display: inline-flex;
 		align-items: baseline;
-		gap: 12px;
+		gap: 6px;
+		width: auto; /* beats .num / .fit's 1% column width */
 		font-size: 15px;
+		white-space: normal;
 	}
 	.kc-table td[data-label]::before {
 		content: attr(data-label);
@@ -177,14 +186,36 @@
 		text-transform: uppercase;
 		flex: none;
 	}
+	.kc-table td:has(.main),
+	.kc-table td.main {
+		flex-basis: 100%;
+		padding-right: 40px;
+		font-size: 19px;
+	}
+	.kc-table td:has(.main)::before,
+	.kc-table td.main::before {
+		content: none;
+	}
+	/* Reading text (a description) runs full width under the title, unlabelled. */
+	.kc-table td.read {
+		flex-basis: 100%;
+	}
+	.kc-table td.read::before {
+		content: none;
+	}
 	.kc-table .main a,
 	.kc-table a.main {
 		white-space: normal;
 		font-weight: 600;
 	}
 	.kc-table .col-select {
+		position: absolute;
+		top: 10px;
+		right: 10px;
 		width: auto;
-		padding: 0 0 4px;
+	}
+	.kc-table td.col-select::before {
+		content: none;
 	}
 }
 
@@ -202,25 +233,34 @@
 		display: block;
 		width: 100%;
 	}
+	/* A card: the title across the top (no label), then the other fields as
+	   short "LABEL value" pairs that wrap; the select box sits in the corner. */
 	.kc-table tr {
-		padding: 10px 14px;
+		position: relative;
+		display: flex;
+		flex-wrap: wrap;
+		align-items: baseline;
+		gap: 4px 16px;
+		padding: 12px 14px;
 		border-bottom: var(--line-dotted);
 	}
 	.kc-table tbody tr:last-child {
 		border-bottom: 0;
 	}
 	.kc-table td {
+		width: auto;
 		height: auto;
-		padding: 2px 0;
+		padding: 0;
 		border-bottom: 0;
 		text-align: left;
 	}
 	.kc-table td[data-label] {
-		display: flex;
-		justify-content: space-between;
+		display: inline-flex;
 		align-items: baseline;
-		gap: 12px;
+		gap: 6px;
+		width: auto; /* beats .num / .fit's 1% column width */
 		font-size: 15px;
+		white-space: normal;
 	}
 	.kc-table td[data-label]::before {
 		content: attr(data-label);
@@ -229,13 +269,35 @@
 		text-transform: uppercase;
 		flex: none;
 	}
+	.kc-table td:has(.main),
+	.kc-table td.main {
+		flex-basis: 100%;
+		padding-right: 40px;
+		font-size: 19px;
+	}
+	.kc-table td:has(.main)::before,
+	.kc-table td.main::before {
+		content: none;
+	}
+	/* Reading text (a description) runs full width under the title, unlabelled. */
+	.kc-table td.read {
+		flex-basis: 100%;
+	}
+	.kc-table td.read::before {
+		content: none;
+	}
 	.kc-table .main a,
 	.kc-table a.main {
 		white-space: normal;
 		font-weight: 600;
 	}
 	.kc-table .col-select {
+		position: absolute;
+		top: 10px;
+		right: 10px;
 		width: auto;
-		padding: 0 0 4px;
+	}
+	.kc-table td.col-select::before {
+		content: none;
 	}
 }

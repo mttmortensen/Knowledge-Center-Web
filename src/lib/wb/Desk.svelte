@@ -27,10 +27,22 @@
 		max-width: 980px;
 		margin: 0 auto;
 	}
+	/* Phone: windows run edge to edge, one under another, no desk between. */
 	@media (max-width: 640px) {
 		.desk-layout {
-			gap: 20px;
-			padding: 16px 12px 24px;
+			--gap-desk: 0px;
+			gap: 0;
+			padding: 0 0 24px;
+		}
+		.narrow {
+			max-width: none;
+		}
+		/* Anything on the desk that isn't a window (a page heading, an error
+		   line, a loading strip) keeps a margin off the screen edge. */
+		.desk-layout > :global(:not(.desk-row, .desk-col, .win)) {
+			box-sizing: border-box;
+			padding-inline: 14px;
+			margin-block: 12px;
 		}
 	}
 </style>

@@ -11,7 +11,7 @@
 	import type { KnowledgeNode, LearnOpenQuestion, LogEntry } from '$lib/types/api';
 	import FindWindow from '$lib/components/FindWindow.svelte';
 	import { comicTitle } from '$lib/utils/comicTitle';
-	import { Button, Desk, Window, ask, toast, type KeyBinding } from '$lib/wb';
+	import { Button, Desk, Loading, Window, ask, toast, type KeyBinding } from '$lib/wb';
 
 	let tags = $state<TagListItem[]>([]);
 	// For the "Tagged …" list and the Find window. Loaded beside the tags; a
@@ -146,7 +146,7 @@
 				<h2 class="section-cap">All tags · size = how often used</h2>
 				{#if error}<p class="problem">{error}</p>{/if}
 				{#if loading}
-					<p class="hint">Loading…</p>
+					<Loading label="Loading tags…" />
 				{:else if tags.length === 0}
 					<p class="hint">No tags yet.</p>
 				{:else}

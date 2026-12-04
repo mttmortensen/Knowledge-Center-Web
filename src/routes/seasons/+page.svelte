@@ -13,7 +13,7 @@
 	import type { Season } from '$lib/types/api';
 	import SeasonTimeline from '$lib/components/seasons/SeasonTimeline.svelte';
 	import SeasonsHelp from '$lib/components/seasons/SeasonsHelp.svelte';
-	import { Button, Desk, Pill, RowCursor, Window, useKeys } from '$lib/wb';
+	import { Button, Desk, Loading, Pill, RowCursor, Window, useKeys } from '$lib/wb';
 
 	let seasons = $state<Season[]>([]);
 	let loading = $state(true);
@@ -95,7 +95,7 @@
 				{#if auth.isDemo}<p class="note">Planning and starting seasons are disabled in demo mode.</p>{/if}
 
 				{#if loading}
-					<p class="empty">Loading…</p>
+					<Loading label="Loading seasons…" />
 				{:else if seasons.length === 0}
 					<p class="empty">
 						No seasons yet. A season gives one or two domains your main attention for a few weeks, and keeps the

@@ -10,14 +10,18 @@
 		today?: boolean;
 		/** Take the width of its grid column; `size` is then the height. */
 		fill?: boolean;
+		/** Re-stamp after this many ms (the activity wave); leave out for none. */
+		stamp?: number;
 	}
 
-	let { level, size = 13, title, today = false, fill = false }: Props = $props();
+	let { level, size = 13, title, today = false, fill = false, stamp }: Props = $props();
 </script>
 
 <span
 	class="hc heat-{level}"
 	class:today
+	class:stamp={stamp !== undefined}
+	style:animation-delay={stamp !== undefined ? `${stamp}ms` : undefined}
 	style:width={fill ? undefined : `${size}px`}
 	style:height="{size}px"
 	{title}
@@ -34,5 +38,9 @@
 	.today {
 		outline: var(--line);
 		outline-offset: 1px;
+	}
+	/* Shrinks, then stamps back at its level (motion.css). */
+	.stamp {
+		animation: wb-stamp 180ms step-end both;
 	}
 </style>

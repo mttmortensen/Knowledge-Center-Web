@@ -10,7 +10,7 @@
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
 	import GroupBar from '$lib/components/GroupBar.svelte';
-	import { Button, Desk, Pill, RowCursor, Window, ask, useKeys } from '$lib/wb';
+	import { Button, Desk, Loading, Pill, RowCursor, Window, ask, useKeys } from '$lib/wb';
 
 	type NodeGroup = { node: KnowledgeNode; actions: ActionItem[] };
 
@@ -169,7 +169,7 @@
 			{#if error}<p class="problem inset">{error}</p>{/if}
 
 			{#if loading}
-				<p class="empty">Loading…</p>
+				<Loading label="Loading actions…" />
 			{:else if knownActions.length === 0}
 				<p class="empty">No actions yet.</p>
 			{:else}

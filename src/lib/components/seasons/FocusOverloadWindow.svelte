@@ -100,7 +100,7 @@
 </script>
 
 <div bind:this={root}>
-	<Window title="Before you do that" raised>
+	<Window title="Before you do that" raised zoom>
 		{#snippet status()}Focus overload · level {warning.Level} · {warning.FocusDomains.length} Focus{/snippet}
 		{#snippet statusEnd()}
 			{#if requires.WaitSeconds > 0}{waitLeft > 0 ? `Wait ${clock(waitLeft)}` : 'Wait done'}{/if}

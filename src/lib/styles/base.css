@@ -479,3 +479,23 @@ label {
 		grid-template-columns: repeat(2, minmax(0, 1fr));
 	}
 }
+
+/* ---- Phone (≤ 640px, board "Mobile") ----
+   Thumb-sized targets: buttons at least 44px tall (small ones 36px), and fields
+   at 16px so iOS doesn't zoom in on focus. Windows flatten edge to edge (see
+   Window.svelte / Titlebar.svelte) and the desk loses its gaps (Desk.svelte). */
+@media (max-width: 640px) {
+	button,
+	.btn {
+		min-height: 44px;
+	}
+	button.small,
+	.btn.small {
+		min-height: 36px;
+	}
+	input,
+	textarea,
+	select {
+		font-size: 16px;
+	}
+}

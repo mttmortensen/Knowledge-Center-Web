@@ -11,7 +11,7 @@
 	import { domainsApi } from '$lib/api/domains';
 	import GroupBar from '$lib/components/GroupBar.svelte';
 	import LogColumns from '$lib/components/LogColumns.svelte';
-	import { Button, Desk, RowCursor, Segmented, Window, useKeys, type KeyBinding } from '$lib/wb';
+	import { Button, Desk, Loading, RowCursor, Segmented, Window, type KeyBinding, useKeys } from '$lib/wb';
 
 	type NodeGroup = { node: KnowledgeNode; logs: LogEntry[] };
 
@@ -174,7 +174,7 @@
 			{#if error}<p class="problem inset">{error}</p>{/if}
 
 			{#if loading}
-				<p class="empty">Loading…</p>
+				<Loading label="Loading logs…" />
 			{:else if knownLogs.length === 0}
 				<p class="empty">No log entries yet.</p>
 			{:else if view === 'columns'}

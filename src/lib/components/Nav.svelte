@@ -6,6 +6,8 @@
 	The glyph beside the gear is the theme button: it shows the current theme's
 	glyph and switches themes on the spot (see $lib/stores/theme.svelte.ts).
 
+	On a phone (≤ 640px) this bar hides; PhoneTop and TabBar take over.
+
 	The section you're in is inverted. The menus are <Dropdown>s, which bring their
 	own keys (↑↓ ⏎ Esc) while open. The timer pill shows the open Tracking timer
 	counting down and marches while it runs.
@@ -17,22 +19,16 @@
 	import { logout } from '$lib/api/auth';
 	import { timer } from '$lib/stores/timer.svelte';
 	import { theme } from '$lib/stores/theme.svelte';
+	import { LIBRARY, isIn as inSection } from '$lib/nav/sections';
 	import { Dropdown, Pill, type MenuItem } from '$lib/wb';
 
 	const path = $derived(page.url.pathname);
-	const isIn = (href: string) => path === href || path.startsWith(`${href}/`);
+	const isIn = (href: string) => inSection(path, href);
 
-	const library = [
-		{ href: '/domains', label: 'Domains' },
-		{ href: '/nodes', label: 'Knowledge Nodes' },
-		{ href: '/logs', label: 'Logs' },
-		{ href: '/learn', label: 'Learn' },
-		{ href: '/actions', label: 'Actions' },
-		{ href: '/tags', label: 'Tags' }
-	];
-
-	const libraryItems = $derived<MenuItem[]>(library.map((l) => ({ ...l, current: isIn(l.href) })));
-	const inLibrary = $derived(library.some((l) => isIn(l.href)));
+	const libraryItems = $derived<MenuItem[]>(
+		LIBRARY.map((l) => ({ href: l.href, label: l.label, current: isIn(l.href) }))
+	);
+	const inLibrary = $derived(LIBRARY.some((l) => isIn(l.href)));
 
 	// The real app also offers "Start a timer" here when none is open.
 	const newItems = $derived<MenuItem[]>([
@@ -151,5 +147,11 @@
 	.timer:hover {
 		background: none;
 		color: inherit;
+	}
+	/* Phones get PhoneTop + TabBar instead. */
+	@media (max-width: 640px) {
+		.menubar {
+			display: none;
+		}
 	}
 </style>

@@ -25,7 +25,7 @@
 	} from '$lib/seasons/lineup';
 	import type { Domain, SeasonDetails, SeasonDomainInput, SeasonOverloadWarning } from '$lib/types/api';
 	import FocusOverloadWindow from '$lib/components/seasons/FocusOverloadWindow.svelte';
-	import { Button, Desk, Segmented, Window, useKeys } from '$lib/wb';
+	import { Button, Desk, Loading, Segmented, Window, useKeys } from '$lib/wb';
 
 	const seasonId = $derived(Number(page.params.id));
 	const roles: LineupRole[] = ['Focus', 'Passive', 'Resting'];
@@ -96,7 +96,7 @@
 	{#if error}<p class="problem wide">{error}</p>{/if}
 
 	{#if loading && !season}
-		<p class="empty">Loading…</p>
+		<Loading label="Loading the lineup…" />
 	{:else if season}
 		<div class="desk-row">
 			<div class="desk-col" class:dimmed={overload} style="--basis:760px; --grow:0" inert={!!overload}>
@@ -104,7 +104,7 @@
 					{#snippet status()}{focus} Focus · {Object.values(lineup).filter((e) => e.role === 'Passive').length} Passive{/snippet}
 					{#snippet statusEnd()}<a href="/seasons/{seasonId}">‹ {season?.Name}</a>{/snippet}
 					<div class="count" class:over={focus > MAX_FOCUS}>
-						<span>Focus {focus} of {MAX_FOCUS}</span>
+						<span class:wb-blink={focus > MAX_FOCUS}>Focus {focus} of {MAX_FOCUS}</span>
 						<span class="slots" aria-hidden="true">
 							{#each { length: Math.max(MAX_FOCUS, focus) } as _, i (i)}
 								<span class="slot" class:on={i < focus} class:extra={i >= MAX_FOCUS}></span>
@@ -196,6 +196,7 @@
 	}
 	/* Over the limit is the overload: the count and the extra slots go alarm. */
 	.count.over > span:first-child {
+		/* (and blinks: alarm only ever blinks) */
 		color: var(--alarm);
 		font-weight: 700;
 	}

@@ -6,7 +6,7 @@
 	import { timer } from '$lib/stores/timer.svelte';
 	import { customMinutes, formatMinutes, MAX_MINUTES, PRESET_MINUTES } from '$lib/tracking/format';
 	import type { Domain, KnowledgeNode } from '$lib/types/api';
-	import { Button, ask } from '$lib/wb';
+	import { Button, Digits, ask } from '$lib/wb';
 
 	// Demo mode can't write, so the running timer's controls stay put there.
 	const locked = $derived(timer.busy || auth.isDemo);
@@ -120,7 +120,7 @@
 				Timer on <a href="/nodes/{session.NodeId}">{session.NodeTitle}</a>
 			</div>
 			<div class="count">
-				<span class="seconds">{timer.display}</span>
+				<span class="seconds"><Digits text={timer.display} blink={!timer.paused} /></span>
 				<span class="unit">{timer.countInSeconds ? 'seconds ' : ''}{timer.paused ? 'left · paused' : 'left'}</span>
 			</div>
 			<div class="bar"><span style:width="{progress}%"></span></div>
@@ -351,11 +351,14 @@
 		border: var(--line);
 		background: var(--paper);
 	}
+	/* Fills in whole 9px blocks, one at a time: never a smooth sweep. */
+	.bar {
+		padding: 2px;
+	}
 	.bar span {
 		display: block;
 		height: 100%;
-		background: var(--sel-bg);
-		transition: width var(--t-snap) var(--e-snap);
+		background: repeating-linear-gradient(90deg, var(--ink) 0 9px, transparent 9px 12px);
 	}
 	.sub {
 		font-family: var(--font-ui);

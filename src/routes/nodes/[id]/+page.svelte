@@ -33,7 +33,7 @@
 	import { auth } from '$lib/stores/auth.svelte';
 	import { DemoForbiddenError } from '$lib/api/client';
 	import ConfidenceInput from '$lib/components/ConfidenceInput.svelte';
-	import { Button, Desk, Dialog, Pill, RowCursor, Window, ask, useKeys } from '$lib/wb';
+	import { Button, Desk, Dialog, Digits, Loading, Pill, RowCursor, Window, ask, toast, useKeys } from '$lib/wb';
 
 	const nodeId = $derived(Number(page.params.id));
 
@@ -276,12 +276,18 @@
 	}
 
 	// Every click adds a Tick; Undo takes back today's latest.
+	// A new Tick "lands": the ✓ drops in with two ripple rings and the count rolls.
+	let landed = $state(0);
 	async function tick(undo = false) {
 		tickBusy = true;
 		tickError = '';
 		try {
 			if (undo) await trackingApi.uncheck(nodeId);
-			else await trackingApi.checkIn(nodeId);
+			else {
+				await trackingApi.checkIn(nodeId);
+				landed++;
+				toast.show(`+ Tick on ${node?.Title ?? 'this node'} · today`);
+			}
 			timer.changed();
 		} catch (err) {
 			tickError = err instanceof Error ? err.message : 'Failed to update today’s Ticks.';
@@ -393,7 +399,7 @@
 <Desk>
 	{#if loading}
 		<div class="desk-col" style="--basis:640px">
-			<Window title="Knowledge Node"><p class="empty">Loading…</p></Window>
+			<Window title="Knowledge Node"><Loading label="Loading the knowledge node…" /></Window>
 		</div>
 	{:else if !node}
 		<div class="desk-col" style="--basis:640px">
@@ -535,7 +541,10 @@
 				{#snippet status()}{timers.length} {timers.length === 1 ? 'timer' : 'timers'} · {formatMinutes(trackedSeconds)}{/snippet}
 				<div class="toolbar">
 					{#if ticksToday > 0}
-						<span class="today">✓ {ticksToday} today</span>
+						<span class="today"
+							>{#key landed}<span class="mark" class:wb-pop={landed > 0}>✓</span>{/key}
+							<Digits text={String(ticksToday)} /> today</span
+						>
 						<Button small onclick={() => tick(true)} disabled={tickBusy || !canTrack} title="Take back today's latest Tick"
 							>Undo</Button
 						>
@@ -672,8 +681,14 @@
 		border-bottom: var(--line);
 	}
 	.today {
+		display: inline-flex;
+		align-items: baseline;
+		gap: 6px;
 		font-family: var(--font-ui);
 		margin-right: auto;
+	}
+	.today .mark {
+		display: inline-block;
 	}
 	.rule {
 		border-top: var(--line);

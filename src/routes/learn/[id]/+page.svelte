@@ -19,7 +19,7 @@
 	import LearnSheet from '$lib/components/learn/LearnSheet.svelte';
 	import TopicSelect, { topicsFrom } from '$lib/components/learn/TopicSelect.svelte';
 	import type { KnowledgeNode, LearnEntry, LearnSessionDetails } from '$lib/types/api';
-	import { Desk, Window, ask } from '$lib/wb';
+	import { Desk, Loading, Window, ask } from '$lib/wb';
 
 	const sessionId = $derived(Number(page.params.id));
 
@@ -176,7 +176,7 @@
 				{#if error}<p class="problem">{error}</p>{/if}
 
 				{#if loading}
-					<p class="hint">Loading…</p>
+					<Loading label="Loading the session…" />
 				{:else if session}
 					<div class="title-row">
 						{#if editingField === 'title'}

@@ -25,6 +25,8 @@
 		pad?: boolean;
 		/** Bigger shadow, for dialogs. */
 		raised?: boolean;
+		/** Zoom in from a dashed rect when it appears: for a window that opens on demand. */
+		zoom?: boolean;
 		class?: string;
 		style?: string;
 	}
@@ -38,6 +40,7 @@
 		onzoom,
 		pad = false,
 		raised = false,
+		zoom = false,
 		class: className = '',
 		style = ''
 	}: Props = $props();
@@ -45,7 +48,7 @@
 	const titleId = $props.id();
 </script>
 
-<section class="win {className}" class:raised {style} aria-labelledby={titleId}>
+<section class="win {className}" class:raised class:wb-zoom={zoom} {style} aria-labelledby={titleId}>
 	<Titlebar {title} {onclose} {onzoom} id={titleId} />
 	<div class="body" class:pad>
 		{@render children?.()}
@@ -78,10 +81,25 @@
 	.win.raised {
 		box-shadow: var(--shadow-dialog);
 	}
+	/* The zoom rect (motion.css) is drawn from the window's corner. */
+	.win.wb-zoom {
+		position: relative;
+	}
 	.body {
 		min-width: 0;
 	}
 	.body.pad {
 		padding: 18px 20px;
+	}
+	/* Phone: no frame or shadow, full width; neighbouring windows share one rule. */
+	@media (max-width: 640px) {
+		.win,
+		.win.raised {
+			border-left: 0;
+			border-right: 0;
+			border-radius: 0;
+			box-shadow: none;
+			margin-top: calc(-1 * var(--line-w, 2px));
+		}
 	}
 </style>

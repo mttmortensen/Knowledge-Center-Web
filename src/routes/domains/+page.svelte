@@ -16,7 +16,7 @@
 		type FilterSelect
 	} from '$lib/utils/tableFilter';
 	import { onMount } from 'svelte';
-	import { Button, Desk, Dialog, Pill, RowCursor, Window, toast, useKeys } from '$lib/wb';
+	import { Button, Desk, Dialog, Loading, Pill, RowCursor, Window, toast, useKeys } from '$lib/wb';
 
 	// /domains?archived=1 (the dashboard's Archived Domains card) opens on the
 	// archived domains.
@@ -143,7 +143,7 @@
 			{#if error}<p class="problem inset">{error}</p>{/if}
 
 			{#if loading}
-				<p class="empty">Loading…</p>
+				<Loading label="Loading domains…" />
 			{:else if domains.length === 0}
 				<p class="empty">No domains yet. Create one to get started.</p>
 			{:else}

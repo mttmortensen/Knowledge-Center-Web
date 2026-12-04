@@ -22,7 +22,7 @@
 	import SeasonLineup from '$lib/components/seasons/SeasonLineup.svelte';
 	import SeasonStats from '$lib/components/seasons/SeasonStats.svelte';
 	import EndSeasonDialog from '$lib/components/seasons/EndSeasonDialog.svelte';
-	import { Button, Desk, Dialog, Pill, RowCursor, SegmentedBar, Window, ask, useKeys } from '$lib/wb';
+	import { Button, Desk, Dialog, Loading, Pill, RowCursor, SegmentedBar, Window, ask, useKeys } from '$lib/wb';
 
 	const seasonId = $derived(Number(page.params.id));
 
@@ -209,7 +209,7 @@
 	{#if error}<p class="problem wide">{error}</p>{/if}
 
 	{#if loading && !season}
-		<p class="hint wide">Loading…</p>
+		<div class="wide"><Loading label="Loading the season…" /></div>
 	{:else if season}
 		<!-- The header: what the season is, how far in, and the buttons that change it. -->
 		<div class="desk-row">

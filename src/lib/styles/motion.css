@@ -3,8 +3,18 @@
  * All animation uses steps(), never easing, so it reads like a 1-bit screen
  * redrawing. Nothing idles except live things (timer, cursor, open question).
  *
- * Phase 1 holds the live indicators the components need; the full motion pass
- * (window zoom, menu unroll, dither dissolve, boot...) lands in phase 6.
+ * What moves, and why (board "Motion"):
+ *   live      marching hatch (timer pill), blink (open question, overload,
+ *             cursor), ring pulse (today). The only things that loop.
+ *   open      a window zooms in from a dashed rect, a menu unrolls, a dialog
+ *             drops in: 400 ms / 120 ms in steps.
+ *   change    a page change dissolves through dither (Dissolve.svelte);
+ *             bars grow in blocks when a page opens; new data pops/ripples.
+ *   feedback  buttons press, saved rows flash twice, toasts slide down.
+ *
+ * Reduced motion (bottom of this file): every animation jumps to its last
+ * frame and loops stop; the JS-driven pieces (dissolve, boot, menu commit
+ * blink) check `reducedMotion()` from $lib/wb/motion and skip themselves.
  */
 
 @keyframes wb-blink {
@@ -67,6 +77,248 @@
 	animation: wb-march-alarm var(--t-loop) steps(6) infinite;
 }
 
+/* ---- Open ---- */
+
+/* Window zoom: a dashed rect grows from the top-left corner in six frames,
+   then the window lands. The window is hidden while the rect draws; its
+   ::after (visibility: visible) is the rect. Used by <Window zoom>. */
+@keyframes wb-zoom-land {
+	0%,
+	99% {
+		visibility: hidden;
+	}
+	100% {
+		visibility: visible;
+	}
+}
+@keyframes wb-zoom-rect {
+	from {
+		width: 14%;
+		height: 14%;
+		border-color: var(--ink);
+	}
+	to {
+		width: 100%;
+		height: 100%;
+		border-color: var(--ink);
+	}
+}
+.wb-zoom {
+	animation: wb-zoom-land var(--t-open) step-end both;
+}
+.wb-zoom::after {
+	content: '';
+	position: absolute;
+	top: -2px;
+	left: -2px;
+	box-sizing: border-box;
+	border: 2px dashed transparent;
+	pointer-events: none;
+	visibility: visible;
+	animation: wb-zoom-rect var(--t-open) var(--e-open);
+}
+
+/* Menu unroll: the panel draws top to bottom in six frames (shadow included). */
+@keyframes wb-unroll {
+	from {
+		clip-path: inset(0 -8px 100% -8px);
+	}
+	to {
+		clip-path: inset(0 -8px -8px -8px);
+	}
+}
+@keyframes wb-unroll-up {
+	from {
+		clip-path: inset(100% -8px -8px -8px);
+	}
+	to {
+		clip-path: inset(0 -8px -8px -8px);
+	}
+}
+/* The picked row blinks twice before the menu closes. */
+@keyframes wb-commit {
+	0%,
+	24% {
+		background: var(--paper);
+		color: var(--ink);
+	}
+	25%,
+	49% {
+		background: var(--sel-bg);
+		color: var(--sel-fg);
+	}
+	50%,
+	74% {
+		background: var(--paper);
+		color: var(--ink);
+	}
+	75%,
+	100% {
+		background: var(--sel-bg);
+		color: var(--sel-fg);
+	}
+}
+
+/* Dialog drop: lands from up-left as its shadow shrinks 20 → 8 px, in three frames. */
+@keyframes wb-drop {
+	from {
+		transform: translate(-12px, -12px);
+		box-shadow: 20px 20px 0 var(--ink);
+	}
+	to {
+		transform: none;
+		box-shadow: var(--shadow-dialog);
+	}
+}
+
+/* ---- Change ---- */
+
+/* Bars grow in blocks when a page opens (season share, domain work, progress). */
+@keyframes wb-grow {
+	from {
+		clip-path: inset(0 100% 0 0);
+	}
+	to {
+		clip-path: inset(0 0 0 0);
+	}
+}
+.wb-grow {
+	animation: wb-grow var(--t-dissolve) steps(18) both;
+}
+/* Pips light one after another: give each one --i (its index). */
+@keyframes wb-pip {
+	from {
+		background: var(--paper);
+	}
+	to {
+		background: var(--ink);
+	}
+}
+.wb-pip {
+	animation: wb-pip var(--t-tick) steps(1) both;
+	animation-delay: calc(var(--i, 0) * 40ms);
+}
+
+/* A digit rolls in from below in two frames (timer, Tick counts). */
+@keyframes wb-roll {
+	from {
+		transform: translateY(55%);
+		clip-path: inset(0 0 55% 0);
+	}
+	to {
+		transform: none;
+		clip-path: inset(0);
+	}
+}
+.wb-roll {
+	display: inline-block;
+	animation: wb-roll var(--t-snap) steps(2) both;
+}
+
+/* New data pops: drops in three frames, then two stepped rings ripple out. */
+@keyframes wb-pop {
+	from {
+		transform: translateY(-16px);
+	}
+	to {
+		transform: none;
+	}
+}
+@keyframes wb-ripple {
+	0% {
+		opacity: 1;
+		transform: scale(1.6);
+	}
+	60% {
+		opacity: 1;
+		transform: scale(2.6);
+	}
+	100% {
+		opacity: 0;
+		transform: scale(3.4);
+	}
+}
+.wb-pop {
+	position: relative;
+	animation: wb-pop var(--t-snap) steps(3) both;
+}
+.wb-pop::before,
+.wb-pop::after {
+	content: '';
+	position: absolute;
+	inset: -1px;
+	border: 2px solid var(--ink);
+	border-radius: 50%;
+	opacity: 0;
+	pointer-events: none;
+	animation: wb-ripple 360ms steps(4) var(--t-snap) both;
+}
+.wb-pop::after {
+	animation-delay: calc(var(--t-snap) + 120ms);
+}
+
+/* Activity cell re-stamp: shrinks, then stamps back at its level. */
+@keyframes wb-stamp {
+	0%,
+	49% {
+		transform: scale(0.4);
+	}
+	50%,
+	100% {
+		transform: none;
+	}
+}
+
+/* ---- Feedback ---- */
+
+/* A saved row flashes inverted twice. */
+@keyframes wb-flash {
+	0%,
+	24% {
+		background-color: var(--sel-bg);
+		color: var(--sel-fg);
+	}
+	25%,
+	49% {
+		background-color: transparent;
+		color: var(--ink);
+	}
+	50%,
+	74% {
+		background-color: var(--sel-bg);
+		color: var(--sel-fg);
+	}
+	75%,
+	100% {
+		background-color: transparent;
+		color: var(--ink);
+	}
+}
+.wb-flash {
+	animation: wb-flash calc(var(--t-tick) * 4) step-end;
+}
+/* Toasts slide down into place. */
+@keyframes wb-slide-down {
+	from {
+		transform: translateY(-14px);
+	}
+	to {
+		transform: none;
+	}
+}
+
+/* ---- Loading ---- */
+
+/* One block chases along a ten-cell track. */
+@keyframes wb-chase {
+	from {
+		transform: translateX(0);
+	}
+	to {
+		transform: translateX(1000%);
+	}
+}
+
 /* Reduced motion: stop every loop on its last frame and make blinks solid. */
 @media (prefers-reduced-motion: reduce) {
 	*,
@@ -81,5 +333,13 @@
 	.wb-cursor {
 		animation: none !important;
 		opacity: 1 !important;
+	}
+	/* These would otherwise freeze on a frame that's only meant to flicker past. */
+	.wb-zoom::after,
+	.wb-flash,
+	.wb-pop::before,
+	.wb-pop::after,
+	.wb-chase-block {
+		animation: none !important;
 	}
 }

@@ -18,7 +18,7 @@
 	import MetaPanel, { type MetaRow } from '$lib/components/MetaPanel.svelte';
 	import RolePill from '$lib/components/seasons/RolePill.svelte';
 	import { currentSeason } from '$lib/stores/season.svelte';
-	import { Button, Desk, Dialog, Pill, RowCursor, Window, ask, toast, useKeys } from '$lib/wb';
+	import { Button, Desk, Dialog, Loading, Pill, RowCursor, Window, ask, toast, useKeys } from '$lib/wb';
 
 	const domainId = $derived(Number(page.params.id));
 
@@ -316,7 +316,7 @@
 				>
 			{/snippet}
 			{#if loading}
-				<p class="empty">Loading…</p>
+				<Loading label="Loading knowledge nodes…" />
 			{:else if !domain}
 				<p class="problem inset">{error || 'Domain not found.'}</p>
 			{:else}

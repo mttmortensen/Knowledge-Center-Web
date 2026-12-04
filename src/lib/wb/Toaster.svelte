@@ -37,6 +37,7 @@
 		font-family: var(--font-ui);
 		font-size: 16px;
 		font-weight: 400;
+		animation: wb-slide-down var(--t-snap) steps(2) both;
 	}
 	.toast.alarm {
 		border-color: var(--alarm);

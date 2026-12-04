@@ -14,7 +14,7 @@
 	import TrackingTimer from '$lib/components/tracking/TrackingTimer.svelte';
 	import TimerHistory from '$lib/components/tracking/TimerHistory.svelte';
 	import TickDotChart from '$lib/components/tracking/TickDotChart.svelte';
-	import { Desk, Window, useKeys } from '$lib/wb';
+	import { Desk, Loading, Window, useKeys } from '$lib/wb';
 
 	let sessions = $state<TrackingSession[]>([]);
 	let checkIns = $state<TrackingCheckIn[]>([]);
@@ -131,7 +131,7 @@
 			<Window title="Timer history">
 				{#snippet status()}{sessions.length} {sessions.length === 1 ? 'timer' : 'timers'} · {formatMinutes(totalSeconds)}{/snippet}
 				{#if loading}
-					<p class="empty">Loading…</p>
+					<Loading label="Loading timers…" />
 				{:else if sessions.length === 0}
 					<p class="empty">No timers yet. Start one above, or from a Knowledge Node's page.</p>
 				{:else}

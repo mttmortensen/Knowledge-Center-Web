@@ -3,10 +3,14 @@
 	of work, shaded paper → ink by how busy the week was (relative to that row's
 	busiest week). Logs and actions only: Ticks are never a heat map, they are dots
 	(see TickDotChart).
+
+	Activity wave: when there's more activity than the last time this browser
+	showed the grid, the cells re-stamp left to right, 90 ms a column.
 -->
 <script lang="ts">
 	import type { CtpDayCount } from '$lib/types/api';
-	import { HeatCell, Window } from '$lib/wb';
+	import { onMount } from 'svelte';
+	import { HeatCell, Window, reducedMotion } from '$lib/wb';
 
 	interface Props {
 		logs: CtpDayCount[];
@@ -57,6 +61,15 @@
 		{ label: 'Actions', one: 'action', many: 'actions', ...weeks(actions) }
 	]);
 
+	const SEEN = 'kc-activity-seen';
+	let wave = $state(false);
+	onMount(() => {
+		const sum = rows.reduce((n, r) => n + r.total, 0);
+		const seen = Number(localStorage.getItem(SEEN) ?? NaN);
+		if (!Number.isNaN(seen) && sum > seen && !reducedMotion()) wave = true;
+		localStorage.setItem(SEEN, String(sum));
+	});
+
 	const weekOf = (start: number) =>
 		new Date(start).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 	const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
@@ -73,6 +86,7 @@
 						size={18}
 						level={cell.level}
 						today={i === WEEKS - 1}
+						stamp={wave ? i * 90 : undefined}
 						title="Week to {weekOf(cell.start + 6 * DAY_MS)}: {plural(cell.count, row.one, row.many)}"
 					/>
 				{/each}

@@ -82,4 +82,34 @@
 		background: var(--ink);
 		transform: none;
 	}
+	/* Phone: the titlebar becomes a section cap (board "Mobile": DOMAINS,
+	   OPEN QUESTIONS…). Stripes and decorative boxes go; real close/zoom
+	   buttons stay, at the end, thumb-sized. */
+	@media (max-width: 640px) {
+		.tb {
+			height: auto;
+			min-height: 32px;
+			padding: 4px 6px 4px 14px;
+			background: var(--head);
+			font-size: 14px;
+			font-weight: 400;
+			letter-spacing: 0.06em;
+			text-transform: uppercase;
+		}
+		.str,
+		span.box {
+			display: none;
+		}
+		.title {
+			flex: 1;
+			max-width: none;
+			text-align: left;
+		}
+		button.box {
+			order: 2;
+			width: 30px;
+			height: 30px;
+			min-height: 0;
+		}
+	}
 </style>

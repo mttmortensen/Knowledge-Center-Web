@@ -6,6 +6,9 @@
 	  variant 'blocks'  one bar filling in 9px ink blocks: the running timer's
 	                    progress. It grows in whole blocks, never a smooth sweep.
 	  variant 'solid'   one bar with a plain ink fill: season progress.
+
+	When it first draws, a bar grows in blocks and cells light one after
+	another (motion.css .wb-grow / .wb-pip).
 -->
 <script lang="ts">
 	interface Props {
@@ -36,10 +39,10 @@
 >
 	{#if variant === 'cells'}
 		{#each { length: segments }, i (i)}
-			<span class="seg" class:on={i < filled}></span>
+			<span class="seg" class:on={i < filled} class:wb-pip={i < filled} style:--i={i}></span>
 		{/each}
 	{:else}
-		<span class="fill" style:width="{ratio * 100}%"></span>
+		<span class="fill wb-grow" style:width="{ratio * 100}%"></span>
 	{/if}
 </div>
 

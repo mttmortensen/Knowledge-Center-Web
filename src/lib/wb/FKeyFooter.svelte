@@ -51,4 +51,11 @@
 	.end {
 		margin-left: auto;
 	}
+	/* Phones have no F-keys; the tab bar takes this place. On the login page
+	   (no tab bar) it stays as the plain bottom strip. */
+	@media (max-width: 640px) {
+		:global(body:has(.tabbar)) .fkeys {
+			display: none;
+		}
+	}
 </style>

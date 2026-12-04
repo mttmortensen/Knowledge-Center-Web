@@ -78,6 +78,10 @@
 		box-shadow: var(--shadow-dialog);
 		overflow: auto;
 	}
+	/* Drops in from up-left as its shadow shrinks (motion.css). */
+	dialog[open] {
+		animation: wb-drop var(--t-snap) steps(3) both;
+	}
 	/* ::backdrop doesn't inherit custom properties everywhere, so the scrim's
 	   translucent ink is spelled out (same values as .scrim in patterns.css). */
 	dialog::backdrop {
@@ -96,6 +100,10 @@
 	}
 	.body {
 		padding: 18px 20px;
+	}
+	/* The safe choice breathes its ring a few times so Enter's target is obvious. */
+	.actions :global(.primary) {
+		animation: wb-ring-out var(--t-loop) steps(1) 3;
 	}
 	.actions {
 		display: flex;

@@ -7,7 +7,7 @@
 	import { renderMarkdown } from '$lib/learn/render';
 	import LogFromEntryDialog from './LogFromEntryDialog.svelte';
 	import type { LearnEntry, LogEntry } from '$lib/types/api';
-	import { useKeys, type KeyBinding } from '$lib/wb';
+	import { toast, useKeys, type KeyBinding } from '$lib/wb';
 
 	// One continuous sheet: entries render as formatted markdown, clicking one
 	// swaps it for a raw-markdown textarea, clicking the gap between entries (or
@@ -403,6 +403,13 @@
 		// Tick it straight away: the log exists even if recording the link fails.
 		replaceLocal(entryId, { ...entry, LogId: log.LogId });
 		logNotice = '';
+		// Save feedback: the row flashes twice as its gutter gains the log link.
+		toast.show('✓ Saved as Log');
+		highlighted = null;
+		await tick();
+		highlighted = entryId;
+		clearTimeout(highlightTimer);
+		highlightTimer = setTimeout(() => (highlighted = null), 1600);
 		try {
 			replaceLocal(entryId, await learnApi.setEntryLog(entryId, log.LogId));
 		} catch (err) {
@@ -1020,6 +1027,15 @@
 		}
 		.entry {
 			gap: 10px;
+		}
+		/* A narrow gutter: its tags wrap rather than run into the entry. */
+		.gutter {
+			min-width: 0;
+			font-size: 12px;
+			overflow-wrap: anywhere;
+		}
+		.date {
+			font-size: 15px;
 		}
 	}
 </style>

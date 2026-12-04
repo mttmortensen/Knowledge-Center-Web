@@ -26,8 +26,13 @@ export { default as KeyScope } from './KeyScope.svelte';
 export { default as Desk } from './Desk.svelte';
 export { default as Segmented } from './Segmented.svelte';
 export { default as Asker } from './Asker.svelte';
+export { default as Loading } from './Loading.svelte';
+export { default as Digits } from './Digits.svelte';
+export { default as Dissolve } from './Dissolve.svelte';
+export { default as Boot } from './Boot.svelte';
 
 export { toast } from './toast.svelte';
 export { keys, useKeys, type KeyBinding } from './keys.svelte';
 export { ask, type AskOptions } from './ask.svelte';
 export { RowCursor } from './rowCursor.svelte';
+export { reducedMotion, frames } from './motion';

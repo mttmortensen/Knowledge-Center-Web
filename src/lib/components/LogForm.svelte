@@ -17,7 +17,7 @@
 	import { logEntriesApi } from '$lib/api/logEntries';
 	import { uploadImage } from '$lib/api/images';
 	import type { Domain, KnowledgeNode } from '$lib/types/api';
-	import { Button, Window, ask, toast, useKeys } from '$lib/wb';
+	import { Button, Loading, Window, ask, toast, useKeys } from '$lib/wb';
 
 	let { fixedNodeId }: { fixedNodeId?: number } = $props();
 
@@ -128,7 +128,7 @@
 		}}
 	>
 		{#if loading}
-			<p class="hint">Loading…</p>
+			<Loading rows={0} />
 		{:else if nodes.length === 0}
 			<p class="hint">No knowledge nodes yet. Create one before adding a log entry.</p>
 		{:else}

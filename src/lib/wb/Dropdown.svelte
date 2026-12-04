@@ -29,23 +29,29 @@
 	import type { Snippet } from 'svelte';
 	import { goto } from '$app/navigation';
 	import KeyScope from './KeyScope.svelte';
+	import { reducedMotion } from './motion';
 
 	interface Props {
 		items: MenuItem[];
 		/** Trigger content; gets `open` so it can draw itself inverted. */
 		trigger: Snippet<[boolean]>;
-		/** 'bar' = menubar item, 'button' = the ink "+ New" button, 'plain' = icon. */
-		look?: 'bar' | 'button' | 'plain';
+		/** 'bar' = menubar item, 'button' = the ink "+ New" button, 'plain' = icon,
+		    'tab' = a phone tab-bar cell. */
+		look?: 'bar' | 'button' | 'plain' | 'tab';
 		align?: 'left' | 'right';
+		/** 'up' opens the panel above the trigger (the phone's tab bar). */
+		drop?: 'down' | 'up';
 		label?: string;
 		/** Inverts the trigger while closed, e.g. Library when you're in a Library page. */
 		active?: boolean;
 	}
 
-	let { items, trigger, look = 'bar', align = 'left', label, active = false }: Props = $props();
+	let { items, trigger, look = 'bar', align = 'left', drop = 'down', label, active = false }: Props = $props();
 
 	let open = $state(false);
 	let index = $state(-1);
+	/** The row that was just picked: it blinks twice, then the menu closes. */
+	let committing = $state(-1);
 	let root: HTMLDivElement | undefined = $state();
 	let triggerEl: HTMLButtonElement | undefined = $state();
 	const menuId = $props.id();
@@ -71,10 +77,24 @@
 	}
 	function choose(i: number) {
 		const item = items[i];
-		if (!item || item.disabled) return;
-		hide();
-		if (item.onselect) item.onselect();
-		else if (item.href) goto(item.href);
+		if (!item || item.disabled || committing >= 0) return;
+		const act = () => {
+			committing = -1;
+			hide();
+			if (item.onselect) item.onselect();
+			else if (item.href) goto(item.href);
+		};
+		if (reducedMotion()) return act();
+		index = i;
+		committing = i;
+		setTimeout(act, 240);
+	}
+
+	// A plain click on a link row blinks it first; a ctrl/middle click (new tab) doesn't.
+	function onLinkClick(event: MouseEvent, i: number) {
+		if (event.ctrlKey || event.metaKey || event.shiftKey || event.button !== 0) return hide();
+		event.preventDefault();
+		choose(i);
 	}
 
 	function onTriggerKeydown(event: KeyboardEvent) {
@@ -117,18 +137,19 @@
 				{ key: 'Esc', label: 'Close menu', run: () => hide(true) }
 			]}
 		/>
-		<div class="dd {align}" id={menuId} role="menu">
+		<div class="dd {align} {drop}" id={menuId} role="menu">
 			{#each items as item, i (item.label)}
 				{#if item.href && !item.disabled}
 					<a
 						href={item.href}
 						role="menuitem"
 						class:on={i === index}
+						class:committing={i === committing}
 						class:danger={item.danger}
 						class:divider={item.divider}
 						aria-current={item.current ? 'page' : undefined}
-						onmouseenter={() => (index = i)}
-						onclick={() => hide()}
+						onmouseenter={() => committing < 0 && (index = i)}
+						onclick={(e) => onLinkClick(e, i)}
 						>{#if marks}<span class="mark" aria-hidden="true">{item.checked ? '✓' : ''}</span>{/if}{item.label}</a
 					>
 				{:else}
@@ -137,10 +158,11 @@
 						role={item.checked === undefined ? 'menuitem' : 'menuitemradio'}
 						aria-checked={item.checked}
 						class:on={i === index}
+						class:committing={i === committing}
 						class:danger={item.danger}
 						class:divider={item.divider}
 						disabled={item.disabled}
-						onmouseenter={() => (index = i)}
+						onmouseenter={() => committing < 0 && (index = i)}
 						onclick={() => choose(i)}
 						>{#if marks}<span class="mark" aria-hidden="true">{item.checked ? '✓' : ''}</span>{/if}{item.label}</button
 					>
@@ -190,6 +212,20 @@
 		outline: var(--line);
 		outline-offset: 2px;
 	}
+	.trigger.tab {
+		flex-direction: column;
+		width: 100%;
+		min-height: 60px;
+		padding: 4px 2px;
+		background: transparent;
+		color: inherit;
+		font-size: 15px;
+	}
+	.trigger.tab:hover:not(:disabled),
+	.trigger.tab.open {
+		background: var(--bar-fg);
+		color: var(--bar-bg);
+	}
 	.trigger.plain {
 		padding: 0 6px;
 	}
@@ -212,6 +248,17 @@
 		overflow: hidden;
 		background: var(--paper);
 		box-shadow: var(--shadow-menu);
+		/* Unrolls top to bottom in six frames (motion.css). */
+		animation: wb-unroll var(--t-open) var(--e-open) both;
+	}
+	/* Opens upward, unrolling from the bottom edge. */
+	.dd.up {
+		top: auto;
+		bottom: calc(100% + 2px);
+		animation-name: wb-unroll-up;
+	}
+	.dd .committing {
+		animation: wb-commit 240ms step-end both;
 	}
 	.dd.right {
 		left: auto;

@@ -21,7 +21,7 @@
 	import TopicSelect, { topicsFrom } from '$lib/components/learn/TopicSelect.svelte';
 	import GroupBar from '$lib/components/GroupBar.svelte';
 	import type { KnowledgeNode, LearnOpenQuestion, LearnSession } from '$lib/types/api';
-	import { Button, Desk, Pill, RowCursor, Window, useKeys } from '$lib/wb';
+	import { Button, Desk, Loading, Pill, RowCursor, Window, useKeys } from '$lib/wb';
 
 	let sessions = $state<LearnSession[]>([]);
 	let questions = $state<LearnOpenQuestion[]>([]);
@@ -226,7 +226,7 @@
 
 			<div class="list" {@attach cursor.attach}>
 				{#if loading}
-					<p class="empty">Loading…</p>
+					<Loading label="Loading sessions…" />
 				{:else if view === 'sessions'}
 					{#if sessions.length === 0}
 						<p class="empty">No sessions yet. Start one to build up a topic step by step.</p>
@@ -272,7 +272,7 @@
 
 	{#if creating}
 		<div class="desk-col" style="--basis:440px">
-			<Window title="New session">
+			<Window title="New session" zoom>
 				<form class="new-form" onsubmit={createSession}>
 					<div class="grid">
 						<label for="learn-title">Title</label>

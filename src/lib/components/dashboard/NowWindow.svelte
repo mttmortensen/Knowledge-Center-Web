@@ -9,7 +9,7 @@
 	import { currentSeason } from '$lib/stores/season.svelte';
 	import { formatMinutes } from '$lib/tracking/format';
 	import { idleFocusDomains, progressPercent } from '$lib/seasons/stats';
-	import { Button, Dialog, Pill, SegmentedBar, Window } from '$lib/wb';
+	import { Button, Dialog, Loading, Pill, SegmentedBar, Window } from '$lib/wb';
 	import NoSeasonCard from '$lib/components/seasons/NoSeasonCard.svelte';
 
 	let confirmDiscard = $state(false);
@@ -90,7 +90,7 @@
 			<NoSeasonCard />
 		{:else}
 			<div class="cap">Current season</div>
-			<p class="hint">Loading…</p>
+			<Loading rows={0} />
 		{/if}
 	</div>
 </Window>

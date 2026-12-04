@@ -24,7 +24,7 @@
 	} from '$lib/utils/tableFilter';
 	import { onMount } from 'svelte';
 	import GroupBar from '$lib/components/GroupBar.svelte';
-	import { Button, Desk, Dialog, RowCursor, Window, ask, toast, useKeys } from '$lib/wb';
+	import { Button, Desk, Dialog, Loading, RowCursor, Window, ask, toast, useKeys } from '$lib/wb';
 
 	// /nodes?archived=1 (the dashboard's Archived Knowledge Nodes card) opens on
 	// the archived nodes.
@@ -254,7 +254,7 @@
 			{#if error}<p class="problem inset">{error}</p>{/if}
 
 			{#if loading}
-				<p class="empty">Loading…</p>
+				<Loading label="Loading knowledge nodes…" />
 			{:else if nodes.length === 0}
 				<p class="empty">No knowledge nodes yet.</p>
 			{:else}

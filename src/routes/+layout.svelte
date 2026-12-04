@@ -5,7 +5,9 @@
 	import { goto } from '$app/navigation';
 	import { auth } from '$lib/stores/auth.svelte';
 	import Nav from '$lib/components/Nav.svelte';
-	import { Asker, FKeyFooter, Toaster } from '$lib/wb';
+	import PhoneTop from '$lib/components/PhoneTop.svelte';
+	import TabBar from '$lib/components/TabBar.svelte';
+	import { Asker, Boot, Dissolve, FKeyFooter, Toaster } from '$lib/wb';
 	import { timer } from '$lib/stores/timer.svelte';
 	import { checkSession } from '$lib/api/auth';
 
@@ -38,25 +40,32 @@
 </svelte:head>
 
 <!-- The app frame: menu bar, the desk (each page lays its windows out on it),
-     and the F-key bar pinned to the bottom. -->
+     and the F-key bar pinned to the bottom. On a phone (≤ 640px) the menu bar
+     and F-key bar hide and PhoneTop / TabBar take their places. -->
 <div class="frame">
 	{#if !isLoginPage && auth.isAuthenticated}
 		<Nav />
+		<PhoneTop />
 	{/if}
 
 	<main class="desk-area">
 		{#if (isLoginPage && auth.checked) || auth.isAuthenticated}
 			{@render children()}
 		{/if}
+		<Dissolve />
 	</main>
 
 	<FKeyFooter>
 		{#snippet end()}{auth.isDemo ? 'demo data' : 'Knowledge Center'} · {today.replace(',', '')}{/snippet}
 	</FKeyFooter>
+	{#if !isLoginPage && auth.isAuthenticated}
+		<TabBar />
+	{/if}
 </div>
 
 <Toaster />
 <Asker />
+{#if auth.isAuthenticated && !isLoginPage}<Boot />{/if}
 
 <style>
 	.frame {
@@ -66,6 +75,8 @@
 		flex-direction: column;
 	}
 	.desk-area {
+		position: relative; /* the page-change dissolve covers just this */
+		isolation: isolate; /* …and stays under the sticky menu bar, whatever its z-index */
 		flex: 1;
 		min-width: 0;
 	}

@@ -13,10 +13,12 @@
 		Button,
 		Desk,
 		Dialog,
+		Digits,
 		Dither,
 		Dot,
 		Dropdown,
 		HeatCell,
+		Loading,
 		Pill,
 		Row,
 		SegmentedBar,
@@ -26,6 +28,18 @@
 		toast,
 		useKeys
 	} from '$lib/wb';
+
+	// Motion bench: "Replay" bumps `replay`, which re-mounts the {#key} blocks so
+	// their one-shot animations run again. The clock is a real ticking counter.
+	let replay = $state(0);
+	let clock = $state(0);
+	onMount(() => {
+		const id = setInterval(() => (clock += 1), 1000);
+		return () => clearInterval(id);
+	});
+	const clockText = $derived(
+		`${String(Math.floor(clock / 60)).padStart(2, '0')}:${String(clock % 60).padStart(2, '0')}`
+	);
 
 	let domains = $state<Domain[]>([]);
 	let tags = $state<TagListItem[]>([]);
@@ -323,6 +337,36 @@
 			</div>
 		</Window>
 
+		<Window title="Motion · steps only">
+			{#snippet status()}Everything here also runs in the app; reduced motion stops it{/snippet}
+			<div class="pad-block motion">
+				<div class="chips">
+					<Button small variant="default" onclick={() => replay++}>Replay</Button>
+				</div>
+				{#key replay}
+					<div class="motion-grid">
+						<span class="cap">Window zoom</span>
+						<div class="zoom-stage"><Window title="Opened" zoom><p class="hint pad-s">Lands after a dashed rect.</p></Window></div>
+						<span class="cap">Bar grows</span>
+						<SegmentedBar variant="solid" value={7} max={10} height={18} />
+						<span class="cap">Pips light</span>
+						<SegmentedBar value={6} segments={10} height={14} />
+						<span class="cap">Tick lands</span>
+						<span><span class="wb-pop tick-dot"></span></span>
+						<span class="cap">Saved row</span>
+						<span class="wb-flash flash-row">Saved: this row flashes twice</span>
+					</div>
+				{/key}
+				<div class="motion-grid">
+					<span class="cap">Timer digits</span>
+					<span class="big-digits"><Digits text={clockText} blink /></span>
+					<span class="cap">Live</span>
+					<span class="chips"><Pill variant="question">2 open</Pill><Pill variant="live">● live</Pill><Dot today live /></span>
+				</div>
+				<Loading label="Loading knowledge nodes…" rows={2} />
+			</div>
+		</Window>
+
 		<Window title="Tokens · src/lib/styles/tokens.css">
 			<pre class="tokens">{tokensSource.replace(/\/\*[\s\S]*?\*\/\n?/, '').trim()}</pre>
 		</Window>
@@ -552,5 +596,40 @@
 		line-height: 1.6;
 		overflow-x: auto;
 		max-height: 420px;
+	}
+	.motion {
+		display: flex;
+		flex-direction: column;
+		gap: 14px;
+	}
+	.motion-grid {
+		display: grid;
+		grid-template-columns: 130px minmax(0, 1fr);
+		gap: 12px 14px;
+		align-items: center;
+	}
+	.zoom-stage {
+		max-width: 260px;
+	}
+	.pad-s {
+		padding: 10px 12px;
+	}
+	.tick-dot {
+		display: inline-block;
+		width: 12px;
+		height: 12px;
+		border-radius: 50%;
+		background: var(--ink);
+	}
+	.flash-row {
+		display: block;
+		padding: 6px 10px;
+		border: var(--line);
+		font-family: var(--font-ui);
+	}
+	.big-digits {
+		font-family: var(--font-ui);
+		font-size: 40px;
+		font-weight: 700;
 	}
 </style>

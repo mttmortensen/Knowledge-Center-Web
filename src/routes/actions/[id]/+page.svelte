@@ -9,7 +9,7 @@
 	import type { ActionItem } from '$lib/types/api';
 	import { auth } from '$lib/stores/auth.svelte';
 	import { DemoForbiddenError } from '$lib/api/client';
-	import { Button, Desk, Dialog, Pill, Window, ask, useKeys } from '$lib/wb';
+	import { Button, Desk, Dialog, Loading, Pill, Window, ask, useKeys } from '$lib/wb';
 
 	const actionId = $derived(Number(page.params.id));
 
@@ -218,7 +218,7 @@
 		>
 			{#snippet status()}{#if action}<a href="/nodes/{action.KnowledgeNodeId}">◂ {parent.node?.Title ?? 'Node'}</a>{/if}{/snippet}
 			{#if loading}
-				<p class="empty">Loading…</p>
+				<Loading label="Loading the action…" />
 			{:else if !action}
 				<p class="problem inset">{error || 'Action not found.'}</p>
 			{:else}

@@ -93,9 +93,11 @@
 {:else if part === 'share'}
 	<div class="share-wrap">
 		<div class="share" role="img" aria-label="Focus {pct(shares.focus)}, Passive {pct(shares.passive)}, Outside {pct(shares.outside)}">
-			{#if shares.focus > 0}<span class="fill-solid" style:width="{shares.focus}%"></span>{/if}
-			{#if shares.passive > 0}<span class="fill-hatch" style:width="{shares.passive}%"></span>{/if}
-			{#if shares.outside > 0}<span class="fill-lite" style:width="{shares.outside}%"></span>{/if}
+			<span class="grow wb-grow">
+				{#if shares.focus > 0}<span class="fill-solid" style:width="{shares.focus}%"></span>{/if}
+				{#if shares.passive > 0}<span class="fill-hatch" style:width="{shares.passive}%"></span>{/if}
+				{#if shares.outside > 0}<span class="fill-lite" style:width="{shares.outside}%"></span>{/if}
+			</span>
 		</div>
 		<div class="legend">
 			<span>■ Focus {pct(shares.focus)}</span>
@@ -116,10 +118,12 @@
 				<span class="zero">{d.Role === 'Focus' ? `Nothing yet in ${daysElapsed} days` : 'No activity'}</span>
 			{:else}
 				<span class="work" aria-hidden="true">
-					{#if seg.logs}<span class="fill-solid" style:width="{seg.logs}%"></span>{/if}
-					{#if seg.done}<span class="fill-hatch" style:width="{seg.done}%"></span>{/if}
-					{#if seg.learn}<span class="fill-checker" style:width="{seg.learn}%"></span>{/if}
-					{#if seg.ticks}<span class="fill-dots" style:width="{seg.ticks}%"></span>{/if}
+					<span class="grow wb-grow">
+						{#if seg.logs}<span class="fill-solid" style:width="{seg.logs}%"></span>{/if}
+						{#if seg.done}<span class="fill-hatch" style:width="{seg.done}%"></span>{/if}
+						{#if seg.learn}<span class="fill-checker" style:width="{seg.learn}%"></span>{/if}
+						{#if seg.ticks}<span class="fill-dots" style:width="{seg.ticks}%"></span>{/if}
+					</span>
 				</span>
 			{/if}
 			<b class="score">{d.Score}</b>
@@ -238,13 +242,17 @@
 		background: var(--paper);
 		overflow: hidden;
 	}
-	.share > span,
-	.work > span {
+	/* The fills sit in one strip so they grow in together, left to right. */
+	.grow {
+		display: flex;
+		width: 100%;
+		height: 100%;
+	}
+	.grow > span {
 		display: block;
 		height: 100%;
 	}
-	.share > span + span,
-	.work > span + span {
+	.grow > span + span {
 		border-left: var(--line);
 	}
 	.work {

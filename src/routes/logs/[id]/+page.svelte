@@ -13,7 +13,7 @@
 	import { auth } from '$lib/stores/auth.svelte';
 	import { DemoForbiddenError } from '$lib/api/client';
 	import { comicTitle, comicByline } from '$lib/utils/comicTitle';
-	import { Button, Desk, Window, ask, useKeys } from '$lib/wb';
+	import { Button, Desk, Loading, Window, ask, useKeys } from '$lib/wb';
 
 	const logId = $derived(Number(page.params.id));
 
@@ -170,7 +170,7 @@
 			{#snippet status()}{#if entry}<a href="/nodes/{entry.NodeId}">◂ {parent.node?.Title ?? 'Node'}</a>{/if}{/snippet}
 			{#snippet statusEnd()}{#if entry}{new Date(entry.EntryDate).toLocaleDateString()}{/if}{/snippet}
 			{#if loading}
-				<p class="empty">Loading…</p>
+				<Loading label="Loading the log…" />
 			{:else if !entry}
 				<p class="problem inset">{error || 'Log entry not found.'}</p>
 			{:else}
