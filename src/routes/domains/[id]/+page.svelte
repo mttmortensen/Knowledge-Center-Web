@@ -13,6 +13,8 @@
 	import { auth } from '$lib/stores/auth.svelte';
 	import { DemoForbiddenError } from '$lib/api/client';
 	import KnowledgeNodeTable, { type TickTotals } from '$lib/components/KnowledgeNodeTable.svelte';
+	import BulkBar, { runBulk } from '$lib/components/BulkBar.svelte';
+	import { SvelteSet } from 'svelte/reactivity';
 	import MetaPanel, { type MetaRow } from '$lib/components/MetaPanel.svelte';
 	import RolePill from '$lib/components/seasons/RolePill.svelte';
 	import { currentSeason } from '$lib/stores/season.svelte';
@@ -83,8 +85,51 @@
 	let nodeStatus = $state('Exploring');
 	let creatingNode = $state(false);
 
-	async function load() {
-		loading = true;
+	// Checked nodes in this domain's table.
+	const selected = new SvelteSet<number>();
+	const selectedNodes = $derived((domain?.KnowledgeNodes ?? []).filter((n) => selected.has(n.Id)));
+	let bulkBusy = $state(false);
+	let bulkNotice = $state('');
+	let bulkStatus = $state('');
+
+	async function bulk(verb: string, targets: { Id: number }[], run: (id: number) => Promise<unknown>) {
+		if (targets.length === 0) return;
+		bulkBusy = true;
+		bulkNotice = '';
+		error = '';
+		const { done, failed } = await runBulk(targets.map((n) => n.Id), run);
+		for (const id of done) selected.delete(id);
+		bulkNotice = `${verb} ${done.length} ${done.length === 1 ? 'node' : 'nodes'}.`;
+		if (failed.length) error = `${failed.length} couldn't be ${verb.toLowerCase()}: ${failed[0].reason}`;
+		await load(false);
+		bulkBusy = false;
+	}
+
+	function setStatusSelected() {
+		const status = bulkStatus;
+		bulkStatus = '';
+		if (!status) return;
+		bulk(`Marked ${status}:`, selectedNodes.filter((n) => n.Status !== status), (id) =>
+			knowledgeNodesApi.update(id, { Status: status })
+		);
+	}
+	const archiveSelected = () =>
+		bulk('Archived', selectedNodes.filter((n) => !n.IsArchived), (id) => knowledgeNodesApi.archive(id));
+	const unarchiveSelected = () =>
+		bulk('Unarchived', selectedNodes.filter((n) => n.IsArchived), (id) => knowledgeNodesApi.unarchive(id));
+	function deleteSelected() {
+		const n = selectedNodes.length;
+		if (
+			!confirm(
+				`Permanently delete ${n} ${n === 1 ? 'knowledge node' : 'knowledge nodes'} and all their log entries and actions? This cannot be undone.`
+			)
+		)
+			return;
+		bulk('Deleted', selectedNodes, (id) => knowledgeNodesApi.delete(id));
+	}
+
+	async function load(showSpinner = true) {
+		loading = showSpinner;
 		error = '';
 		try {
 			const [domainResult, logs, openActions, completedActions, learnSessions, timers] = await Promise.all([
@@ -372,18 +417,48 @@
 		{#if domain.KnowledgeNodes.length === 0}
 			<div class="empty-state">No knowledge nodes in this domain.</div>
 		{:else}
+			{#if bulkNotice}
+				<p class="muted bulk-notice">{bulkNotice}</p>
+			{/if}
+			<BulkBar
+				count={selectedNodes.length}
+				shown={domain.KnowledgeNodes.length}
+				itemLabel="knowledge nodes"
+				busy={bulkBusy}
+				onselectall={() => domain?.KnowledgeNodes.forEach((n) => selected.add(n.Id))}
+				onclear={() => selected.clear()}
+			>
+				<select aria-label="Set status" bind:value={bulkStatus} onchange={setStatusSelected} disabled={bulkBusy}>
+					<option value="">Set status…</option>
+					<option>Exploring</option>
+					<option>Learning</option>
+					<option>Mastered</option>
+				</select>
+				{#if selectedNodes.some((n) => !n.IsArchived)}
+					<button type="button" onclick={archiveSelected} disabled={bulkBusy}>Archive</button>
+				{/if}
+				{#if selectedNodes.some((n) => n.IsArchived)}
+					<button type="button" onclick={unarchiveSelected} disabled={bulkBusy}>Unarchive</button>
+				{/if}
+				<button type="button" class="danger" onclick={deleteSelected} disabled={bulkBusy}>Delete</button>
+			</BulkBar>
 			<KnowledgeNodeTable
 				nodes={domain.KnowledgeNodes}
 				{logCounts}
 				{actionCounts}
 				{learnCounts}
 				{tickTotals}
+				{selected}
 			/>
 		{/if}
 	{/if}
 </div>
 
 <style>
+	.bulk-notice {
+		margin: 0 0 0.5rem;
+		font-size: 0.85rem;
+	}
 	.domain-description {
 		white-space: pre-wrap;
 		margin: 0 0 1.25rem;
