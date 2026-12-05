@@ -1,6 +1,9 @@
-// Which look the app wears. A theme is only a set of token overrides in
-// tokens.css, switched by `data-theme` on <html>; every component reads the
-// tokens, so no component knows which theme is on.
+// Which layout the app wears. Each theme is a whole layout, not a colour skin:
+// its own app frame, its own page for every route, its own global stylesheet.
+//   workbench  src/routes/WorkbenchShell.svelte, each route's Workbench.svelte, $lib/styles/app.css
+//   classic    src/routes/ClassicShell.svelte, each route's Classic.svelte, $lib/classic/app.css
+// src/routes/+layout.svelte and each route's +page.svelte read `theme.layout`
+// to pick. `data-theme` on <html> names the theme too, for CSS that needs it.
 //
 // Everything is kept on this device (localStorage), not on the account:
 //   kc.theme          the theme picked from the nav button, until you switch again
@@ -17,11 +20,25 @@ export interface ThemeInfo {
 	/** Shown on the nav button. */
 	glyph: string;
 	blurb: string;
+	/** Which set of shell, pages and stylesheet it uses. */
+	layout: 'workbench' | 'classic';
 }
 
 export const THEMES: ThemeInfo[] = [
-	{ id: 'workbench', name: 'Workbench', glyph: '◆', blurb: 'Paper and ink, pixel type, hard shadows.' },
-	{ id: 'classic', name: 'Classic', glyph: '●', blurb: 'The original dark look: soft corners, system type.' }
+	{
+		id: 'workbench',
+		name: 'Workbench',
+		glyph: '◆',
+		blurb: 'Windows on a desk: paper and ink, pixel type, hard shadows.',
+		layout: 'workbench'
+	},
+	{
+		id: 'classic',
+		name: 'Classic',
+		glyph: '●',
+		blurb: 'The original app: its nav bar, pages and dark look.',
+		layout: 'classic'
+	}
 ];
 
 const KEY = 'kc.theme';
@@ -85,6 +102,10 @@ class ThemeState {
 	}
 	get info(): ThemeInfo {
 		return THEMES.find((t) => t.id === this.current) ?? THEMES[0];
+	}
+	/** The layout on screen now. */
+	get layout(): ThemeInfo['layout'] {
+		return this.info.layout;
 	}
 
 	nameOf(id: string): string {

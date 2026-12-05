@@ -1,83 +1,35 @@
+<!--
+	The app has two complete layouts, and the theme picks which one you get
+	(Settings, or the theme button in either nav):
+
+	  Workbench   WorkbenchShell.svelte + each route's Workbench.svelte
+	              stylesheet: $lib/styles/app.css
+	  Classic     ClassicShell.svelte + each route's Classic.svelte
+	              stylesheet: $lib/classic/app.css
+
+	Each layout's global stylesheet is imported as text (?inline) and only the
+	active one is put in the page, so the two never style each other. Switching
+	themes swaps the shell, the pages and the stylesheet together, on the spot.
+-->
 <script lang="ts">
-	import '$lib/styles/app.css';
-	import favicon from '$lib/assets/favicon.svg';
-	import { page } from '$app/state';
-	import { goto } from '$app/navigation';
-	import { auth } from '$lib/stores/auth.svelte';
-	import Nav from '$lib/components/Nav.svelte';
-	import PhoneTop from '$lib/components/PhoneTop.svelte';
-	import TabBar from '$lib/components/TabBar.svelte';
-	import { Asker, Boot, Dissolve, FKeyFooter, Toaster } from '$lib/wb';
-	import { timer } from '$lib/stores/timer.svelte';
-	import { checkSession } from '$lib/api/auth';
+	import workbenchCss from '$lib/styles/app.css?inline';
+	import classicCss from '$lib/classic/app.css?inline';
+	import { theme } from '$lib/stores/theme.svelte';
+	import ClassicShell from './ClassicShell.svelte';
+	import WorkbenchShell from './WorkbenchShell.svelte';
 
 	let { children } = $props();
 
-	// /login and /login/setup (a setup code for a new device).
-	const isLoginPage = $derived(page.url.pathname === '/login' || page.url.pathname.startsWith('/login/'));
-
-	// The session is a cookie the app can't read, so ask the API once on load.
-	checkSession();
-
-	$effect(() => {
-		if (auth.checked && !isLoginPage && !auth.isAuthenticated) {
-			goto('/login');
-		}
-	});
-
-	// The open Tracking timer shows in the nav on every page, so load it on login.
-	$effect(() => {
-		if (auth.isAuthenticated) timer.ensure();
-	});
-
-	// Right end of the F-key bar: whose data this is, and today's date.
-	const today = new Date().toLocaleDateString('en-US', { weekday: 'short', month: 'numeric', day: 'numeric' });
+	const css = $derived(theme.layout === 'classic' ? classicCss : workbenchCss);
 </script>
 
 <svelte:head>
-	<link rel="icon" href={favicon} />
-	<title>{timer.open ? `${timer.display}${timer.countInSeconds ? 's' : ''}${timer.paused ? ' (paused)' : ''} · KC` : 'KC'}</title>
+	<!-- eslint-disable-next-line svelte/no-at-html-tags -- our own stylesheet, built in -->
+	{@html `<style id="kc-layout-css">${css}</style>`}
 </svelte:head>
 
-<!-- The app frame: menu bar, the desk (each page lays its windows out on it),
-     and the F-key bar pinned to the bottom. On a phone (≤ 640px) the menu bar
-     and F-key bar hide and PhoneTop / TabBar take their places. -->
-<div class="frame">
-	{#if !isLoginPage && auth.isAuthenticated}
-		<Nav />
-		<PhoneTop />
-	{/if}
-
-	<main class="desk-area">
-		{#if (isLoginPage && auth.checked) || auth.isAuthenticated}
-			{@render children()}
-		{/if}
-		<Dissolve />
-	</main>
-
-	<FKeyFooter>
-		{#snippet end()}{auth.isDemo ? 'demo data' : 'Knowledge Center'} · {today.replace(',', '')}{/snippet}
-	</FKeyFooter>
-	{#if !isLoginPage && auth.isAuthenticated}
-		<TabBar />
-	{/if}
-</div>
-
-<Toaster />
-<Asker />
-{#if auth.isAuthenticated && !isLoginPage}<Boot />{/if}
-
-<style>
-	.frame {
-		min-height: 100vh;
-		min-height: 100dvh;
-		display: flex;
-		flex-direction: column;
-	}
-	.desk-area {
-		position: relative; /* the page-change dissolve covers just this */
-		isolation: isolate; /* …and stays under the sticky menu bar, whatever its z-index */
-		flex: 1;
-		min-width: 0;
-	}
-</style>
+{#if theme.layout === 'classic'}
+	<ClassicShell>{@render children()}</ClassicShell>
+{:else}
+	<WorkbenchShell>{@render children()}</WorkbenchShell>
+{/if}

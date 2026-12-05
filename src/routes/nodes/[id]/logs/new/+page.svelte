@@ -1,14 +1,12 @@
+<!--
+	This route has two layouts. The theme picks one (see $lib/stores/theme.svelte.ts):
+	  Classic.svelte    the original layout
+	  Workbench.svelte  the Workbench redesign
+-->
 <script lang="ts">
-	// New log on one node: the shared form with the node fixed.
-	import { page } from '$app/state';
-	import LogForm from '$lib/components/LogForm.svelte';
-	import { Desk } from '$lib/wb';
-
-	const nodeId = $derived(Number(page.params.id));
+	import { theme } from '$lib/stores/theme.svelte';
+	import Classic from './Classic.svelte';
+	import Workbench from './Workbench.svelte';
 </script>
 
-<Desk narrow>
-	<div class="desk-col" style="--basis:760px">
-		{#key nodeId}<LogForm fixedNodeId={nodeId} />{/key}
-	</div>
-</Desk>
+{#if theme.layout === 'classic'}<Classic />{:else}<Workbench />{/if}

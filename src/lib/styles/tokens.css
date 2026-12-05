@@ -5,14 +5,13 @@
  * variables, so changing a value here changes it everywhere. Nothing outside this
  * file should hard-code a hex colour, a font name or an animation timing.
  *
- * A theme is a [data-theme] block on <html> that overrides some of the Workbench
- * values below. The theme store ($lib/stores/theme.svelte.ts) sets the attribute;
- * app.html sets it before first paint so there's no flash of the wrong theme.
- * To add a theme: copy the Classic block, give it a new name, and add it to
- * THEMES in the theme store.
+ * These are the Workbench layout's tokens. Each theme is a whole layout with its
+ * own stylesheet (see $lib/stores/theme.svelte.ts); this file is only loaded
+ * while the Workbench layout is on screen.
  *
- * Each block also matches a plain [data-theme] element, so a small preview (the
- * swatches in Settings) can wear a theme other than the page's.
+ * The Classic block below is not the Classic layout's styling (that's
+ * $lib/classic/app.css). It only lets a small preview, the theme swatch in
+ * Settings, draw itself in Classic colours inside the Workbench layout.
  */
 
 /* ======================= Workbench (the default) ======================= */
@@ -95,9 +94,8 @@
 	--e-loop: steps(1);
 }
 
-/* ========== Classic: the original dark look, on the new layouts ========== */
-:root[data-theme='classic'],
-[data-theme='classic'] {
+/* ========== Classic colours, for the Settings swatch only ========== */
+[data-theme='classic']:not(:root) {
 	color-scheme: dark;
 
 	--ink: #e7e9ee;

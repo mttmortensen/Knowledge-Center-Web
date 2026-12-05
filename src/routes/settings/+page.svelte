@@ -1,23 +1,12 @@
+<!--
+	This route has two layouts. The theme picks one (see $lib/stores/theme.svelte.ts):
+	  Classic.svelte    the original layout
+	  Workbench.svelte  the Workbench redesign
+-->
 <script lang="ts">
-	import PasskeysSettings from '$lib/components/settings/PasskeysSettings.svelte';
-	import ThemeSettings from '$lib/components/settings/ThemeSettings.svelte';
-	import { Desk, useKeys } from '$lib/wb';
-
-	useKeys(() => [{ key: 'Esc', label: 'Back', run: () => history.back() }]);
+	import { theme } from '$lib/stores/theme.svelte';
+	import Classic from './Classic.svelte';
+	import Workbench from './Workbench.svelte';
 </script>
 
-<!-- Settings: one window per section, in a single column. A new setting gets its own window. -->
-<Desk narrow>
-	<div class="desk-col stack" style="--basis:640px">
-		<ThemeSettings />
-		<PasskeysSettings />
-	</div>
-</Desk>
-
-<style>
-	.stack {
-		display: flex;
-		flex-direction: column;
-		gap: var(--gap-desk);
-	}
-</style>
+{#if theme.layout === 'classic'}<Classic />{:else}<Workbench />{/if}

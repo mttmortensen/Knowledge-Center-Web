@@ -1,11 +1,12 @@
+<!--
+	This route has two layouts. The theme picks one (see $lib/stores/theme.svelte.ts):
+	  Classic.svelte    the original layout
+	  Workbench.svelte  the Workbench redesign
+-->
 <script lang="ts">
-	// New log, picking the node. The form itself is shared with /nodes/[id]/logs/new.
-	import LogForm from '$lib/components/LogForm.svelte';
-	import { Desk } from '$lib/wb';
+	import { theme } from '$lib/stores/theme.svelte';
+	import Classic from './Classic.svelte';
+	import Workbench from './Workbench.svelte';
 </script>
 
-<Desk narrow>
-	<div class="desk-col" style="--basis:760px">
-		<LogForm />
-	</div>
-</Desk>
+{#if theme.layout === 'classic'}<Classic />{:else}<Workbench />{/if}

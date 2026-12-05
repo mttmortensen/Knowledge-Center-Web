@@ -43,7 +43,7 @@
 				? `using ${theme.nameOf(theme.current)}, default ${theme.nameOf(theme.defaultId)}`
 				: `using the default, ${theme.nameOf(theme.defaultId)}`}{/snippet}
 		<p class="intro">
-			The look of the whole app. Switch any time with the {theme.info.glyph} button beside ⚙; your pick stays until you
+			Each theme is a whole layout of the app: its own frame, pages and look. Switch any time with the {theme.info.glyph} button beside ⚙; your pick stays until you
 			switch again. The default is what this device starts on, and what “Reset to default” returns to.
 		</p>
 
