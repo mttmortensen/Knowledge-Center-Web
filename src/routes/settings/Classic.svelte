@@ -1,4 +1,5 @@
 <script lang="ts">
+	import ConnectedAppsSettings from '$lib/classic/components/settings/ConnectedAppsSettings.svelte';
 	import PasskeysSettings from '$lib/classic/components/settings/PasskeysSettings.svelte';
 	import ThemeSettings from '$lib/classic/components/settings/ThemeSettings.svelte';
 </script>
@@ -9,6 +10,7 @@
 	<div class="sections">
 		<ThemeSettings />
 		<PasskeysSettings />
+		<ConnectedAppsSettings />
 	</div>
 </div>
 

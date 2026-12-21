@@ -152,6 +152,21 @@ export interface SetupCode {
 	ExpiresAt: string;
 }
 
+/** A key another app (Syllabus) uses to sign in to the API as you. */
+export interface ConnectedApp {
+	ApiKeyId: number;
+	Name: string;
+	/** The key's last 4 characters; the key itself is shown only once, when it's made. */
+	Hint: string;
+	CreatedAt: string;
+	LastUsedAt: string | null;
+}
+
+export interface CreatedApiKey {
+	ApiKey: ConnectedApp;
+	Key: string;
+}
+
 export interface ApiErrorBody {
 	message?: string;
 }

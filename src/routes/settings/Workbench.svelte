@@ -1,4 +1,5 @@
 <script lang="ts">
+	import ConnectedAppsSettings from '$lib/components/settings/ConnectedAppsSettings.svelte';
 	import PasskeysSettings from '$lib/components/settings/PasskeysSettings.svelte';
 	import ThemeSettings from '$lib/components/settings/ThemeSettings.svelte';
 	import { Desk, useKeys } from '$lib/wb';
@@ -11,6 +12,7 @@
 	<div class="desk-col stack" style="--basis:640px">
 		<ThemeSettings />
 		<PasskeysSettings />
+		<ConnectedAppsSettings />
 	</div>
 </Desk>
 

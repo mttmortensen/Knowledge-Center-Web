@@ -6,7 +6,7 @@ import {
 } from '@simplewebauthn/browser';
 import { api, ApiError } from './client';
 import { auth } from '$lib/stores/auth.svelte';
-import type { Me, PasskeyCeremony, PasskeyDevice, SetupCode } from '$lib/types/api';
+import type { ConnectedApp, CreatedApiKey, Me, PasskeyCeremony, PasskeyDevice, SetupCode } from '$lib/types/api';
 
 /** Asks the API who is signed in (the session is an HttpOnly cookie the app can't read). */
 export async function checkSession(): Promise<void> {
@@ -59,6 +59,13 @@ export const passkeysApi = {
 	list: () => api.get<PasskeyDevice[]>('/auth/passkeys'),
 	remove: (id: number) => api.delete<void>(`/auth/passkeys/${id}`),
 	issueSetupCode: () => api.post<SetupCode>('/auth/setup-code')
+};
+
+/** Keys other apps use to sign in as you (Settings → Connected apps). */
+export const connectedAppsApi = {
+	list: () => api.get<ConnectedApp[]>('/auth/api-keys'),
+	create: (name: string) => api.post<CreatedApiKey>('/auth/api-keys', { Name: name }),
+	remove: (id: number) => api.delete<void>(`/auth/api-keys/${id}`)
 };
 
 /** A readable message for a failed passkey prompt (the browser's own errors are cryptic). */

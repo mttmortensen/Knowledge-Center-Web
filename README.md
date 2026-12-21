@@ -96,6 +96,8 @@ asks `GET /auth/me` who is signed in (`src/lib/stores/auth.svelte.ts`).
   Knowledge-Center-API (the first passkey, or after losing every device).
 - **`/passkeys`:** lists your passkeys, adds this device, removes one (which also signs
   out wherever it was used) and makes setup codes.
+- **Settings → Connected apps:** makes a key another app (Syllabus) signs in to the API with,
+  shows it once, and disconnects the app. The API stores only the key's hash.
 
 **Local development:** a passkey works only on the origin it was made for, so passkey
 sign-in in `npm run dev` needs a local API (`KC_API_PROXY_TARGET=http://localhost:5131`,
