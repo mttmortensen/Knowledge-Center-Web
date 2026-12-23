@@ -87,8 +87,8 @@
 	<Window title="Connected apps">
 		{#snippet status()}{auth.isDemo ? 'Demo mode has no connected apps' : `${apps.length} connected`}{/snippet}
 		<p class="intro">
-			Apps that can read and write your KC with a key. A connected app can't delete anything, or touch your
-			passkeys or other keys.
+			Apps that can read and write your KC with a key. A connected app can delete single logs
+			and Learn entries but nothing else, and can't touch your passkeys or other keys.
 		</p>
 
 		{#if error}<p class="problem" role="alert">{error}</p>{/if}

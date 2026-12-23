@@ -82,8 +82,8 @@
 <section class="card settings-section" id="connected-apps">
 	<h2>Connected apps</h2>
 	<p class="muted">
-		Apps that can read and write your KC with a key. A connected app can't delete anything, or touch your passkeys
-		or other keys.
+		Apps that can read and write your KC with a key. A connected app can delete single logs and Learn
+		entries but nothing else, and can't touch your passkeys or other keys.
 	</p>
 
 	{#if error}
